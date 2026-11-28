@@ -1,3 +1,4 @@
+import { useSkillCatalog } from "./skillCatalog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import {
@@ -93,6 +94,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   const [playerTab, setPlayerTab] = useState<PlayerTab>(narrow ? "mapa" : "ficha");
   const [tunnel, setTunnel] = useState<TunnelInfo>();
   const { toast, show } = useToast();
+  const { refresh: refreshSkills } = useSkillCatalog();
 
   useEffect(() => {
     const s: VttSocket = io();
@@ -118,6 +120,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       setInitiative(snapshot.initiative);
     });
     s.on("initiative:set", setInitiative);
+    s.on("skills:changed", refreshSkills);
     s.on("character:update", (c) => setCharacters((current) => upsertCharacter(current, c)));
     s.on("character:remove", (id) =>
       setCharacters((current) => current.filter((c) => c.id !== id)),
@@ -153,7 +156,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       s.disconnect();
       socketRef.current = null;
     };
-  }, [onLogout]);
+  }, [onLogout, refreshSkills]);
 
   useEffect(() => {
     if (user.isGm) void api.scenes().then(setScenes, () => undefined);

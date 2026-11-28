@@ -2872,3 +2872,23 @@ code {
   flex-direction: column;
   gap: 12px;
 }
+
+/* ---------- Skills do catálogo ---------- */
+.skill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.skill-desc {
+  margin: 0;
+  padding: 6px 8px 8px 16px;
+  border-bottom: 1px solid var(--line);
+  white-space: pre-wrap;
+}
+.skill-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}

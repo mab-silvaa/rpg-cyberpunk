@@ -12,6 +12,10 @@ import type {
   LoginResponse,
   PresenceUser,
   SceneInput,
+  SkillCatalogEntry,
+  SkillCatalogInput,
+  SkillImportMode,
+  SkillImportResult,
   SceneSummary,
   TokenInput,
   TokenView,
@@ -112,6 +116,15 @@ export const api = {
   createNote: (input: NoteInput) => request<Note>("POST", "/api/notes", input),
   updateNote: (id: number, input: NoteInput) => request<Note>("PATCH", `/api/notes/${id}`, input),
   deleteNote: (id: number) => request<void>("DELETE", `/api/notes/${id}`),
+  skills: () => request<SkillCatalogEntry[]>("GET", "/api/skills"),
+  createSkill: (input: SkillCatalogInput) =>
+    request<SkillCatalogEntry>("POST", "/api/skills", input),
+  updateSkill: (id: number, input: SkillCatalogInput) =>
+    request<SkillCatalogEntry>("PATCH", `/api/skills/${id}`, input),
+  deleteSkill: (id: number) => request<void>("DELETE", `/api/skills/${id}`),
+  importSkills: (skills: unknown, mode: SkillImportMode) =>
+    request<SkillImportResult>("POST", "/api/skills/import", { skills, mode }),
+  importDefaultSkills: () => request<SkillImportResult>("POST", "/api/skills/import-defaults"),
   addInitiative: (input: InitiativeEntryInput) =>
     request<InitiativeView>("POST", "/api/initiative/entries", input),
   updateInitiative: (id: number, input: InitiativeEntryInput) =>

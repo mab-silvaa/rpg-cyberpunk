@@ -4,6 +4,7 @@ import { api } from "./api";
 import { Home } from "./Home";
 import { Login } from "./Login";
 import { SheetWindow } from "./SheetWindow";
+import { SkillCatalogProvider } from "./skillCatalog";
 import { ConfirmProvider } from "./ui";
 
 /** undefined = ainda verificando a sessão; null = sem sessão. */
@@ -21,9 +22,13 @@ export function App() {
   return (
     <ConfirmProvider>
       {user && Number.isInteger(sheetId) && sheetId > 0 ? (
-        <SheetWindow id={sheetId} />
+        <SkillCatalogProvider isGm={user.isGm}>
+          <SheetWindow id={sheetId} />
+        </SkillCatalogProvider>
       ) : user ? (
-        <Home user={user} onLogout={logout} />
+        <SkillCatalogProvider isGm={user.isGm}>
+          <Home user={user} onLogout={logout} />
+        </SkillCatalogProvider>
       ) : (
         <Login onLogin={setUser} />
       )}

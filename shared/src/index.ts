@@ -169,6 +169,8 @@ export interface ServerToClientEvents {
   "character:remove": (id: number) => void;
   /** Iniciativa inteira (o mestre recebe os valores e as entradas ocultas; jogadores, só a ordem). */
   "initiative:set": (initiative: InitiativeView) => void;
+  /** O catálogo de skills mudou: buscar a lista de novo. */
+  "skills:changed": () => void;
 }
 
 export type CharacterReply = { ok: true; character: CharacterView } | { ok: false; error: string };
@@ -195,3 +197,4 @@ export * from "./character.js";
 export * from "./initiative.js";
 export * from "./notes.js";
 export * from "./markdown.js";
+export * from "./skills.js";
