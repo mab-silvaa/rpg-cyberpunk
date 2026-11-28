@@ -12,6 +12,7 @@ import {
   Text,
 } from "react-konva";
 import {
+  firstName,
   initials,
   snapToGrid,
   TOKEN_MOVE_PER_SECOND,
@@ -281,7 +282,7 @@ export function TokenShape({
         >
           <Tag fill="rgba(7,8,13,0.85)" />
           <Text
-            text={token.name}
+            text={firstName(token.name)}
             textDecoration={defeated ? "line-through" : ""}
             fontFamily="JetBrains Mono, monospace"
             fontStyle="600"

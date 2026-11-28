@@ -482,8 +482,10 @@ export function registerTokenRoutes(deps: {
   tokens: Tokens;
   hub: TokenHub;
   requireGm: Middleware;
+  /** Depois de alterar um token: se ele passou a derrotado ou voltou a viver. */
+  onDefeatedChange?: (token: TokenView) => void;
 }): void {
-  const { app, tokens, hub, requireGm } = deps;
+  const { app, tokens, hub, requireGm, onDefeatedChange } = deps;
 
   app.post("/api/tokens", requireGm, (req, res) => {
     const parsed = parseTokenInput(req.body, true);
@@ -497,10 +499,12 @@ export function registerTokenRoutes(deps: {
   app.patch("/api/tokens/:id", requireGm, (req, res) => {
     const parsed = parseTokenInput(req.body, false);
     if (!parsed.ok) return fail(res, 400, parsed.error);
+    const wasDefeated = tokens.byId(Number(req.params.id))?.defeated;
     const token = tokens.update(Number(req.params.id), parsed.value);
     if (token === null) return fail(res, 404, "Token não encontrado");
     if (typeof token === "string") return fail(res, 400, ERRORS[token]);
     hub.upsert(token);
+    if (wasDefeated !== undefined && wasDefeated !== token.defeated) onDefeatedChange?.(token);
     res.json(token);
   });
 
