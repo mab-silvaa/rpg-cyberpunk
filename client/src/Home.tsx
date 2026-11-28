@@ -433,6 +433,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     onRoll: rollDice,
     onCharacterCreated: addCharacter,
     onCharacterRemoved: removeCharacter,
+    onSeeHistory: () => setPlayerTab("historico"),
   };
 
   // Celular do jogador: mapa em cima, conteúdo no meio, quatro destinos embaixo.

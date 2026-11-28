@@ -10,7 +10,6 @@ import {
   woundState,
   type CharacterData,
   type CharacterReply,
-  describeEvent,
   type CharacterView,
   type CombatEvent,
   type HistoryItem,
@@ -21,8 +20,17 @@ import {
 import { api } from "./api";
 import { CharacterSheet, Vital } from "./CharacterSheet";
 import { RollCard } from "./DicePanel";
-import { Icon } from "./icons";
-import { Badge, Button, Card, IconButton, MoreMenu, SegmentedFilter, useConfirm } from "./ui";
+import { Icon, type IconName } from "./icons";
+import {
+  Badge,
+  Button,
+  Card,
+  IconButton,
+  MoreMenu,
+  SegmentedFilter,
+  useConfirm,
+  type SegmentOption,
+} from "./ui";
 
 const name = (c: CharacterView): string => c.data.handle || CHARACTER_NAME_FALLBACK;
 
@@ -170,60 +178,166 @@ export function StateBox({
   );
 }
 
-export type HistoryFilter = "todas" | "minhas" | "secretas";
+export type HistoryFilter = "todas" | "minhas" | "combate" | "secretas";
 
-/** Acontecimento de combate (HP, derrotado, turno): um cartão enxuto, sem dados. */
-export function EventCard({ event }: { event: CombatEvent }) {
-  const tone =
-    event.kind === "defeated" || (event.kind === "hp" && (event.to ?? 0) <= 0)
-      ? "danger"
-      : event.kind === "turn"
-        ? "turn"
-        : event.secret
-          ? "gm"
-          : undefined;
-  const badge =
-    event.kind === "hp" ? (
-      (event.to ?? 0) < (event.from ?? 0) ? (
-        <Badge tone="danger" icon="heart">
-          Dano
-        </Badge>
-      ) : (
-        <Badge tone="ok" icon="heart">
-          Cura
-        </Badge>
-      )
-    ) : event.kind === "defeated" ? (
-      <Badge tone="danger" icon="alert">
-        Derrotado
-      </Badge>
-    ) : event.kind === "revived" ? (
-      <Badge tone="ok">Revivido</Badge>
-    ) : event.kind === "turn" ? (
-      <Badge tone="turn" icon="play">
-        Vez
-      </Badge>
-    ) : (
-      <Badge tone="accent">Combate</Badge>
-    );
+/** "agora", "há 40 s", "há 4 min", "há 2 h". */
+export function relativeTime(at: string, now = Date.now()): string {
+  const seconds = Math.max(0, Math.round((now - Date.parse(at)) / 1000));
+  if (seconds < 10) return "agora";
+  if (seconds < 60) return `há ${seconds} s`;
+  if (seconds < 3600) return `há ${Math.round(seconds / 60)} min`;
+  return `há ${Math.round(seconds / 3600)} h`;
+}
+
+type EventLook = {
+  tone: "dano" | "cura" | "derrotado" | "revivido" | "vez" | "faixa";
+  icon: IconName;
+  title: string;
+  value?: string;
+  detail?: string;
+};
+
+/** Texto, ícone e cor de cada tipo de acontecimento (prancha 24). */
+export function eventLook(e: CombatEvent): EventLook {
+  const who = e.actor ?? "Alguém";
+  switch (e.kind) {
+    case "hp": {
+      const from = e.from ?? 0;
+      const to = e.to ?? 0;
+      const max = e.max === null ? "" : `/${e.max}`;
+      return to < from
+        ? {
+            tone: "dano",
+            icon: "bolt",
+            title: `${who} sofreu dano`,
+            value: `−${from - to} HP`,
+            detail: `${from}→${to}${max}`,
+          }
+        : {
+            tone: "cura",
+            icon: "heart",
+            title: `${who} foi curado`,
+            value: `+${to - from} HP`,
+            detail: `${from}→${to}${max}`,
+          };
+    }
+    case "defeated":
+      return {
+        tone: "derrotado",
+        icon: "skull",
+        title: `${who} foi derrotado`,
+        value: "DERROTADO",
+      };
+    case "revived":
+      return { tone: "revivido", icon: "refresh", title: `${who} voltou ao combate` };
+    case "turn":
+      return {
+        tone: "vez",
+        icon: "play",
+        title: `Vez de ${who}`,
+        value: `R${e.round ?? "?"}`,
+      };
+    case "combat-start":
+      return { tone: "faixa", icon: "list", title: "Combate iniciado", value: `R${e.round ?? 1}` };
+    case "combat-end":
+      return { tone: "faixa", icon: "check", title: "Combate encerrado", value: "fim" };
+  }
+}
+
+/** Barra de HP antes e depois, só para dano, cura e revivido. */
+function HpBar({ event }: { event: CombatEvent }) {
+  if (event.kind !== "hp" || event.max === null || event.max <= 0) return null;
+  const pct = (n: number | null) => `${Math.max(0, Math.min(100, ((n ?? 0) / event.max!) * 100))}%`;
   return (
-    <li className={event.secret ? "roll secret" : "roll"}>
-      <Card tone={tone}>
-        <div className="roll-body">
-          <div className="roll-head">
-            <span className="t-label">Combate</span>
-            <span style={{ flex: 1 }} />
-            {event.secret && (
-              <Badge tone="gm" icon="eyeoff">
-                Secreta
-              </Badge>
-            )}
-            {badge}
-          </div>
-          <div className="roll-expr">{describeEvent(event)}</div>
+    <span className="evt-bar" aria-hidden="true">
+      <span className="evt-bar-before" style={{ width: pct(event.from) }} />
+      <span className="evt-bar-now" style={{ width: pct(event.to) }} />
+    </span>
+  );
+}
+
+/**
+ * Acontecimento de combate: cartão achatado com faixa de cor à esquerda, ícone, frase curta, valor
+ * em mono e hora. Não tem dado nem número grande, para nunca ser confundido com uma rolagem.
+ */
+export function EventCard({ event, compact }: { event: CombatEvent; compact?: boolean }) {
+  const look = eventLook(event);
+  return (
+    <li className={`evt ${look.tone} ${event.secret ? "secret" : ""} ${compact ? "compact" : ""}`}>
+      <span className="evt-ico">
+        <Icon name={look.icon} size={compact ? 18 : 22} />
+      </span>
+      <div className="evt-main">
+        <div className="evt-title">
+          {look.title}
+          {event.secret && (
+            <Badge tone="gm" icon="eyeoff">
+              Secreta
+            </Badge>
+          )}
         </div>
-      </Card>
+        {!compact && (look.detail || event.kind === "hp") && (
+          <div className="evt-sub">
+            <span className="mono">{look.detail}</span>
+            <HpBar event={event} />
+          </div>
+        )}
+      </div>
+      <div className="evt-side">
+        {look.value && <span className="evt-val">{look.value}</span>}
+        <span className="evt-time">{relativeTime(event.at)}</span>
+      </div>
     </li>
+  );
+}
+
+/** Bloco compacto dentro da ficha (prancha 24, seção 04): os últimos acontecimentos de combate. */
+export function CombatBlock({
+  items,
+  selfId,
+  onSeeAll,
+  limit = 5,
+  loading,
+}: {
+  items: HistoryItem[];
+  selfId: number;
+  onSeeAll?: () => void;
+  limit?: number;
+  loading?: boolean;
+}) {
+  // Os que tocam no jogador e os que marcam o combate (vez, início, fim).
+  const mine = items.flatMap((i) =>
+    i.type === "event" &&
+    (i.event.userId === selfId || ["turn", "combat-start", "combat-end"].includes(i.event.kind))
+      ? [i.event]
+      : [],
+  );
+  const recent = mine.slice(-limit).reverse();
+  return (
+    <section className="combat-block" aria-label="Histórico de combate">
+      <div className="p-strip-row">
+        <h4 className="p-strip">Histórico de combate</h4>
+        {mine.length > 0 && <Badge tone="muted">{mine.length}</Badge>}
+        {onSeeAll && (
+          <div className="p-strip-actions">
+            <Button size="sm" variant="ghost" icon="chevr" onClick={onSeeAll}>
+              Ver tudo
+            </Button>
+          </div>
+        )}
+      </div>
+      {loading ? (
+        <StateBox tone="loading" icon="refresh" title="Carregando…" />
+      ) : recent.length === 0 ? (
+        <p className="details">Nenhum acontecimento de combate com você ainda.</p>
+      ) : (
+        <ul className="rolls" aria-label="Últimos acontecimentos de combate">
+          {recent.map((event) => (
+            <EventCard key={event.id} event={event} compact />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -245,21 +359,26 @@ export function HistoryPanel({
   title?: string;
 }) {
   const [filter, setFilter] = useState<HistoryFilter>("todas");
-  const filters: { key: HistoryFilter; label: string }[] = isGm
-    ? [
-        { key: "todas", label: "Todas" },
-        { key: "secretas", label: "Secretas" },
-      ]
-    : [
-        { key: "todas", label: "Todas" },
-        { key: "minhas", label: "Minhas" },
-      ];
+  // Só a rolagem mais nova que chegou depois da tela abrir anima; as outras entram prontas.
+  const [seen] = useState(() => new Set(items.map((i) => i.key)));
+  const newestRoll = [...items].reverse().find((i) => i.type === "roll");
+  const animatedKey = newestRoll && !seen.has(newestRoll.key) ? newestRoll.key : null;
+  const hasCombat = items.some((i) => i.type === "event");
+  const filters: SegmentOption<HistoryFilter>[] = [
+    { key: "todas", label: "Todas" },
+    { key: "minhas", label: "Minhas" },
+    { key: "combate", label: "Combate", disabled: !hasCombat && filter !== "combate" },
+    ...(isGm ? [{ key: "secretas" as const, label: "Secretas" }] : []),
+  ];
   const filtered = items.filter((item) => {
     const secret = item.type === "roll" ? item.roll.secret : item.event.secret;
     const owner = item.type === "roll" ? item.roll.userId : item.event.userId;
+    if (filter === "combate") return item.type === "event";
     return filter === "minhas" ? owner === selfId : filter === "secretas" ? secret : true;
   });
   const shown = limit === undefined ? filtered : filtered.slice(-limit);
+  // Combate lê-se do começo ao fim, com uma divisória âmbar a cada rodada.
+  const ordered = filter === "combate" ? shown : [...shown].reverse();
   return (
     <>
       <div className="filter-row">
@@ -282,20 +401,33 @@ export function HistoryPanel({
           text={
             filter === "secretas"
               ? "Nenhum registro secreto."
-              : "Role um dado ou comece um combate para ver aqui."
+              : filter === "combate"
+                ? "Nenhum acontecimento de combate ainda."
+                : "Role um dado ou comece um combate para ver aqui."
           }
         />
       ) : (
         <ul className="rolls" aria-label="Histórico da mesa">
-          {[...shown]
-            .reverse()
-            .map((item) =>
-              item.type === "roll" ? (
-                <RollCard key={item.key} roll={item.roll} />
-              ) : (
-                <EventCard key={item.key} event={item.event} />
-              ),
-            )}
+          {ordered.map((item) => {
+            if (item.type === "roll") {
+              return (
+                <RollCard key={item.key} roll={item.roll} animate={item.key === animatedKey} />
+              );
+            }
+            const card = <EventCard key={item.key} event={item.event} />;
+            return filter === "combate" && item.event.kind === "turn"
+              ? [
+                  <li
+                    key={`${item.key}-r`}
+                    className="round-divider"
+                    aria-label={`Rodada ${item.event.round}`}
+                  >
+                    <span>RODADA {item.event.round}</span>
+                  </li>,
+                  card,
+                ]
+              : card;
+          })}
         </ul>
       )}
       {isGm && <p className="details">Registros secretos só aparecem para o mestre.</p>}

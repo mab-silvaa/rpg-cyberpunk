@@ -3203,3 +3203,269 @@ code {
 .keycap.bad {
   border-color: var(--danger);
 }
+
+/* ---------- Dado girando no cartão de rolagem (prancha 23) ---------- */
+.roll-dice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+}
+.die {
+  --die: var(--line-control);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  background: var(--die);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% 100%,
+    10px 100%,
+    0 calc(100% - 10px)
+  );
+  font: 700 28px var(--font-mono);
+  color: var(--text);
+}
+.die::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  background: var(--surface-2);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% 100%,
+    10px 100%,
+    0 calc(100% - 10px)
+  );
+}
+.die > span {
+  position: relative;
+}
+.die.rolling {
+  --die: var(--accent);
+  animation: die-spin 0.45s linear infinite;
+}
+.die.rolling > span {
+  filter: blur(1.2px);
+  animation: die-counter 0.45s linear infinite;
+}
+.die.reveal,
+.die.done {
+  animation: die-pop 0.25s ease-out;
+}
+.die.crit {
+  --die: var(--turn);
+  color: var(--turn);
+  box-shadow: 0 0 14px rgba(255, 198, 26, 0.6);
+}
+.die.fumble {
+  --die: var(--danger);
+  color: var(--danger);
+  animation: die-shake 0.24s linear;
+}
+.die.secret {
+  --die: var(--gm);
+  color: var(--gm);
+}
+.die.extra-die {
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  --die: var(--ok);
+  animation: die-jump 0.3s ease-out;
+}
+.die.extra-die.fumble {
+  --die: var(--danger);
+}
+@keyframes die-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes die-counter {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes die-pop {
+  0% {
+    transform: scale(0.9);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes die-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+@keyframes die-jump {
+  0% {
+    transform: translateY(-14px) scale(0.6);
+    opacity: 0;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+.total.muted {
+  color: var(--text-dim);
+}
+@media (prefers-reduced-motion: reduce) {
+  .die,
+  .die > span {
+    animation: none !important;
+  }
+}
+
+/* ---------- Cartão de acontecimento de combate (prancha 24) ---------- */
+.evt {
+  --evt: var(--line-control);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 14px 10px 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--evt);
+}
+.evt.compact {
+  min-height: 48px;
+  padding: 6px 12px 6px 10px;
+}
+.evt.dano {
+  --evt: var(--danger);
+}
+.evt.cura {
+  --evt: var(--ok);
+}
+.evt.derrotado {
+  --evt: var(--text-dim);
+}
+.evt.revivido {
+  --evt: var(--accent);
+}
+.evt.vez {
+  --evt: var(--turn);
+}
+.evt.faixa {
+  --evt: var(--accent);
+  background: var(--surface-2);
+}
+.evt.secret {
+  border-color: var(--gm);
+}
+.evt-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--evt);
+  border: 1px solid var(--evt);
+}
+.evt.compact .evt-ico {
+  width: 28px;
+  height: 28px;
+}
+.evt-main {
+  flex: 1;
+  min-width: 0;
+}
+.evt-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font: 600 14px/20px var(--font-body);
+}
+.evt.derrotado .evt-title {
+  color: var(--text-muted);
+}
+.evt-sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 400 12px/18px var(--font-mono);
+  color: var(--text-muted);
+}
+.evt-bar {
+  position: relative;
+  flex: 1;
+  max-width: 120px;
+  height: 6px;
+  background: var(--surface-3);
+}
+.evt-bar-before,
+.evt-bar-now {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+.evt-bar-before {
+  background: rgba(255, 255, 255, 0.22);
+}
+.evt-bar-now {
+  background: var(--evt);
+}
+.evt-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+}
+.evt-val {
+  font: 700 15px/18px var(--font-mono);
+  color: var(--evt);
+}
+.evt-time {
+  font: 400 11px/14px var(--font-mono);
+  color: var(--text-dim);
+}
+.round-divider {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--turn);
+  font: 600 12px/16px var(--font-display);
+  letter-spacing: 0.14em;
+}
+.round-divider::before,
+.round-divider::after {
+  content: "";
+  height: 1px;
+  background: var(--turn);
+  opacity: 0.5;
+}
+.round-divider::before {
+  width: 16px;
+}
+.round-divider::after {
+  flex: 1;
+}
+.combat-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

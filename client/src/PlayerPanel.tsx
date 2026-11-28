@@ -15,7 +15,7 @@ import { openSheetWindow } from "./SheetWindow";
 import { DiceTab, type Dice } from "./DicePanel";
 import { InitiativeList } from "./InitiativePanel";
 import { PlayersPanel } from "./PlayersPanel";
-import { HistoryPanel, SheetOverlay, SheetSummary, StateBox } from "./Summary";
+import { CombatBlock, HistoryPanel, SheetOverlay, SheetSummary, StateBox } from "./Summary";
 import { Button, ErrorText, Tabs, type TabItem } from "./ui";
 
 export type PlayerTab = "mapa" | "dados" | "ficha" | "mesa" | "historico";
@@ -49,6 +49,8 @@ interface Props {
   onRoll: (request: RollRequest) => Promise<RollReply>;
   onCharacterCreated: (character: CharacterView) => void;
   onCharacterRemoved: (id: number) => void;
+  /** "Ver tudo" no bloco de combate da ficha: abre a aba Histórico. */
+  onSeeHistory?: () => void;
 }
 
 /** Ficha resumida do jogador, ou "sem ficha" com a saída para criar uma. */
@@ -138,15 +140,13 @@ export function PlayerContent(props: Props) {
       return (
         <>
           <MySheet props={props} />
-          {/* Abaixo da ficha: o que está rolando na mesa (rolagens e combate de todos). */}
-          <section className="sheet-feed" aria-label="Acontecendo na mesa">
-            <HistoryPanel
+          {/* Abaixo da ficha: só o que aconteceu com você no combate (prancha 24). */}
+          <section className="sheet-feed" aria-label="Combate">
+            <CombatBlock
               items={history}
               selfId={user.id}
-              isGm={false}
               loading={props.loading}
-              limit={mobile ? undefined : 30}
-              title="Na mesa agora"
+              onSeeAll={props.onSeeHistory}
             />
           </section>
         </>
