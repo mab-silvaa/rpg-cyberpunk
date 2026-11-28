@@ -285,6 +285,7 @@ try {
   await gm.getByLabel("O que a skill faz").fill("Invadir drones de segurança.");
   await gm.getByRole("button", { name: "Criar skill" }).click();
   await gm.getByText("Skill salva").waitFor();
+  await player.getByRole("tab", { name: "Ficha" }).last().click();
   await player
     .getByLabel("Escolher uma skill do catálogo")
     .selectOption({ label: "Hackear drones (INT)" });
