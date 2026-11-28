@@ -3469,3 +3469,99 @@ code {
   flex-direction: column;
   gap: 8px;
 }
+
+/* ---------- Abas da ficha: ícone, contador e resumo fixo de vida (prancha 21) ---------- */
+.tab-ico {
+  position: relative;
+  display: inline-flex;
+}
+.tab-dot {
+  display: none;
+}
+.tab-total {
+  min-width: 20px;
+  padding: 2px 6px;
+  font: 600 11px/14px var(--font-mono);
+  color: var(--text-muted);
+  background: var(--surface-3);
+  letter-spacing: 0;
+}
+.tab[aria-selected="true"] .tab-total {
+  color: var(--accent);
+  background: rgba(34, 229, 255, 0.16);
+}
+.sheet-hp-strip {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding: 10px 16px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 700px) {
+  .tabs.row.stack {
+    overflow-x: visible;
+  }
+  .tabs.row.stack .tab {
+    flex: 1;
+    flex-direction: column;
+    height: 60px;
+    gap: 4px;
+    padding: 0 2px;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+  }
+  .tabs.row.stack .tab-total {
+    display: none;
+  }
+  .tabs.row.stack .tab-dot {
+    display: block;
+    position: absolute;
+    top: -6px;
+    right: -10px;
+    min-width: 16px;
+    padding: 1px 4px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--bg);
+    font: 700 10px/14px var(--font-mono);
+    text-align: center;
+  }
+  .sheet-hp-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding: 8px 12px;
+  }
+}
+
+/* ---------- Janela solta da ficha (prancha 22) ---------- */
+.win-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 16px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line);
+}
+.win-bar.lost {
+  border-bottom-color: var(--danger);
+}
+.win-brand {
+  font: 700 14px var(--font-display);
+  letter-spacing: 0.14em;
+  color: var(--accent);
+}
+.win-name {
+  font: 600 14px var(--font-body);
+  color: var(--text);
+}
+.win-alert {
+  padding: 8px 16px;
+}

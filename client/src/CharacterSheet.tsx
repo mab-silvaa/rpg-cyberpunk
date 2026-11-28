@@ -37,9 +37,9 @@ type SheetTab = "ficha" | "cyberware" | "armas" | "equipamento";
 /** Personagem na primeira aba; tudo que é item (implantes, armas, equipamento) em abas próprias. */
 const SHEET_TABS: TabItem<SheetTab>[] = [
   { key: "ficha", label: "Ficha", icon: "sheet" },
-  { key: "armas", label: "Armas", icon: "shield" },
-  { key: "cyberware", label: "Cyberware", icon: "signal" },
-  { key: "equipamento", label: "Equipamento", icon: "order" },
+  { key: "armas", label: "Armas", icon: "gun" },
+  { key: "cyberware", label: "Cyberware", icon: "chip" },
+  { key: "equipamento", label: "Equipamento", icon: "box" },
 ];
 
 type SaveState = "salvo" | "salvando" | "erro";
@@ -305,7 +305,37 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
         </span>
       </div>
 
-      <Tabs tabs={SHEET_TABS} active={tab} onChange={setTab} label="Seções da ficha" row />
+      <Tabs
+        tabs={SHEET_TABS.map((t) => ({
+          ...t,
+          total:
+            t.key === "armas"
+              ? data.weapons.length
+              : t.key === "cyberware"
+                ? data.cyberware.length
+                : t.key === "equipamento"
+                  ? data.gear.length
+                  : undefined,
+        }))}
+        active={tab}
+        onChange={setTab}
+        label="Seções da ficha"
+        row
+        stack
+      />
+      {tab !== "ficha" && (
+        <div className="sheet-hp-strip" role="status" aria-label="Resumo de vida">
+          <Vital icon="heart" label="HP" value={data.hpCurrent} max={hpMax} tone="ok" />
+          <Vital icon="shield" label="SP" value={data.bodySp} max={data.bodySpMax} tone="accent" />
+          <Vital
+            icon="user"
+            label="Humanity"
+            value={data.humanityCurrent}
+            max={humanityMax(data)}
+            tone="turn"
+          />
+        </div>
+      )}
 
       {tab === "ficha" && (
         <div role="tabpanel" aria-label="Ficha">

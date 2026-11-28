@@ -9,7 +9,9 @@ import type {
   RollRequest,
   ServerToClientEvents,
 } from "@vtt/shared";
+import { Icon } from "./icons";
 import { StateBox, SheetOverlay } from "./Summary";
+import { Alert, Button } from "./ui";
 
 type VttSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -32,10 +34,14 @@ export function SheetWindow({ id }: { id: number }) {
   const socketRef = useRef<VttSocket>(null);
   const [character, setCharacter] = useState<CharacterView | null>(null);
   const [ready, setReady] = useState(false);
+  const [link, setLink] = useState<"ok" | "wait" | "lost">("wait");
 
   useEffect(() => {
     const s: VttSocket = io();
     const take = (list: CharacterView[]) => setCharacter(list.find((c) => c.id === id) ?? null);
+    s.on("connect", () => setLink("ok"));
+    s.on("disconnect", () => setLink("lost"));
+    s.io.on("reconnect_attempt", () => setLink("wait"));
     s.on("state:snapshot", (snapshot) => {
       take(snapshot.characters);
       setReady(true);
@@ -87,13 +93,48 @@ export function SheetWindow({ id }: { id: number }) {
       </div>
     );
   }
+  // "Voltar à mesa" some se a janela da mesa foi fechada: aí só resta fechar esta.
+  const opener = window.opener as Window | null;
+  const canReturn = opener !== null && !opener.closed;
   return (
-    <SheetOverlay
-      character={character}
-      onSave={save}
-      onRoll={roll}
-      onClose={() => window.close()}
-      closeLabel="Fechar janela"
-    />
+    <>
+      <header className={`win-bar ${link}`}>
+        <span className="logo-mark" />
+        <span className="win-brand">SALANDRA</span>
+        <span className="win-name">{character.data.handle || "Ficha"}</span>
+        <span className="grow" />
+        <span className={`conn ${link}`} role="status">
+          {link === "ok" ? (
+            <span className="dot" aria-hidden="true" />
+          ) : (
+            <Icon name={link === "lost" ? "alert" : "refresh"} size={14} />
+          )}
+          {link === "ok" ? "Conectado" : link === "lost" ? "Sem conexão" : "Reconectando…"}
+        </span>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="map"
+          disabled={!canReturn}
+          onClick={() => opener?.focus()}
+        >
+          Voltar à mesa
+        </Button>
+      </header>
+      {link === "lost" && (
+        <div className="win-alert">
+          <Alert tone="danger">
+            Sem conexão com a mesa. O que você mudar fica guardado e é enviado quando voltar.
+          </Alert>
+        </div>
+      )}
+      <SheetOverlay
+        character={character}
+        onSave={save}
+        onRoll={roll}
+        onClose={() => window.close()}
+        closeLabel="Fechar janela"
+      />
+    </>
   );
 }

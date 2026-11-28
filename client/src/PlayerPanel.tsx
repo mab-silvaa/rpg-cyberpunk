@@ -105,7 +105,9 @@ function MySheet({ props }: { props: Props }) {
               ? undefined
               : () => {
                   // Na janela nova a ficha segue em tempo real; aqui a folha fecha para não duplicar.
-                  if (openSheetWindow(mine.id)) setOpen(false);
+                  const opened = openSheetWindow(mine.id);
+                  if (opened) setOpen(false);
+                  return opened;
                 }
           }
         />

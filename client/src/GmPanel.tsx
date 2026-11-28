@@ -203,7 +203,9 @@ export function GmPanel(props: Props) {
           onRoll={props.onRoll}
           onClose={() => setOpenSheetId(null)}
           onPopout={() => {
-            if (openSheetWindow(openSheet.id)) setOpenSheetId(null);
+            const opened = openSheetWindow(openSheet.id);
+            if (opened) setOpenSheetId(null);
+            return opened;
           }}
         />
       )}

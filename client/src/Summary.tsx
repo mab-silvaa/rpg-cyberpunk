@@ -24,6 +24,7 @@ import { Icon, type IconName } from "./icons";
 import {
   Badge,
   Button,
+  Alert,
   Card,
   IconButton,
   MoreMenu,
@@ -450,7 +451,7 @@ export function SheetOverlay({
   character: CharacterView;
   readOnly?: boolean;
   /** Abre a ficha numa janela própria; ausente no celular e dentro da própria janela. */
-  onPopout?: () => void;
+  onPopout?: () => boolean;
   closeLabel?: string;
   /** Mestre: troca o dono da ficha. */
   players?: PresenceUser[];
@@ -459,6 +460,7 @@ export function SheetOverlay({
   onRoll: (request: RollRequest) => Promise<RollReply>;
   onClose: () => void;
 }) {
+  const [popoutBlocked, setPopoutBlocked] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -496,7 +498,13 @@ export function SheetOverlay({
             </label>
           )}
           {onPopout && (
-            <Button size="sm" variant="ghost" icon="link" onClick={onPopout}>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="window"
+              title="Abrir em janela solta"
+              onClick={() => setPopoutBlocked(onPopout() === false)}
+            >
               Abrir em janela
             </Button>
           )}
@@ -504,6 +512,12 @@ export function SheetOverlay({
             {closeLabel}
           </Button>
         </div>
+        {popoutBlocked && (
+          <Alert tone="warn">
+            O navegador bloqueou a janela. Permita pop-ups para este site ou continue com a ficha
+            aqui.
+          </Alert>
+        )}
         <div className="sheet-frame-body">
           <CharacterSheet
             key={character.id}

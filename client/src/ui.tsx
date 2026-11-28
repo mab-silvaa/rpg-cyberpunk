@@ -468,6 +468,8 @@ export interface TabItem<K extends string> {
   icon: IconName;
   /** Contador de novidades (por exemplo, nova rolagem no histórico). */
   count?: number;
+  /** Quantidade de itens da aba (armas, implantes...), em cinza; some quando é zero. */
+  total?: number;
   disabled?: boolean;
 }
 
@@ -478,6 +480,7 @@ export function Tabs<K extends string>({
   onChange,
   gm,
   row,
+  stack,
   iconOnly,
   label,
 }: {
@@ -487,12 +490,39 @@ export function Tabs<K extends string>({
   gm?: boolean;
   /** Abas em linha (ícone ao lado do rótulo), como nas abas da ficha. */
   row?: boolean;
+  /** Em tela estreita o ícone vai em cima do nome e o contador vira bolinha no canto do ícone. */
+  stack?: boolean;
   /** Só o ícone (o mestre tem sete abas); o nome vai no título e no aria-label. */
   iconOnly?: boolean;
   label: string;
 }) {
   return (
-    <div className={`tabs ${gm ? "gm" : ""} ${row ? "row" : ""}`} role="tablist" aria-label={label}>
+    <div
+      className={`tabs ${gm ? "gm" : ""} ${row ? "row" : ""} ${stack ? "stack" : ""}`}
+      role="tablist"
+      aria-label={label}
+      onKeyDown={(e) => {
+        // Setas trocam de aba; Home e End vão para a primeira e a última.
+        const keys = tabs.filter((t) => !t.disabled).map((t) => t.key);
+        const at = keys.indexOf(active);
+        const next =
+          e.key === "ArrowRight"
+            ? keys[(at + 1) % keys.length]
+            : e.key === "ArrowLeft"
+              ? keys[(at - 1 + keys.length) % keys.length]
+              : e.key === "Home"
+                ? keys[0]
+                : e.key === "End"
+                  ? keys[keys.length - 1]
+                  : undefined;
+        if (next === undefined) return;
+        e.preventDefault();
+        onChange(next);
+        requestAnimationFrame(() =>
+          e.currentTarget.querySelector<HTMLButtonElement>("[aria-selected='true']")?.focus(),
+        );
+      }}
+    >
       {tabs.map((t) => (
         <button
           key={t.key}
@@ -505,8 +535,20 @@ export function Tabs<K extends string>({
           disabled={t.disabled}
           onClick={() => onChange(t.key)}
         >
-          <Icon name={t.icon} size={22} />
-          {!iconOnly && t.label}
+          <span className="tab-ico">
+            <Icon name={t.icon} size={22} />
+            {t.total !== undefined && t.total > 0 && (
+              <span className="tab-dot" aria-hidden="true">
+                {t.total}
+              </span>
+            )}
+          </span>
+          {!iconOnly && <span className="tab-name">{t.label}</span>}
+          {t.total !== undefined && t.total > 0 && (
+            <span className="tab-total" aria-label={`${t.total} itens`}>
+              {t.total}
+            </span>
+          )}
           {t.count !== undefined && t.count > 0 && (
             <span className="tab-count" aria-label={`${t.count} novas`}>
               {t.count}
