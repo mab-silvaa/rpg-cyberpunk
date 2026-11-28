@@ -3,14 +3,15 @@ import type {
   CharacterData,
   CharacterReply,
   CharacterView,
+  HistoryItem,
   InitiativeView,
   PresenceUser,
   RollReply,
   RollRequest,
-  RollResult,
   User,
 } from "@vtt/shared";
 import { api } from "./api";
+import { openSheetWindow } from "./SheetWindow";
 import { DiceTab, type Dice } from "./DicePanel";
 import { InitiativeList } from "./InitiativePanel";
 import { PlayersPanel } from "./PlayersPanel";
@@ -41,7 +42,7 @@ interface Props {
   players: PresenceUser[];
   characters: CharacterView[];
   initiative: InitiativeView;
-  rolls: RollResult[];
+  history: HistoryItem[];
   loading?: boolean;
   dice: Dice;
   onSaveCharacter: (id: number, patch: Partial<CharacterData>) => Promise<CharacterReply>;
@@ -97,6 +98,14 @@ function MySheet({ props }: { props: Props }) {
           onSave={props.onSaveCharacter}
           onRoll={props.onRoll}
           onClose={() => setOpen(false)}
+          onPopout={
+            mobile
+              ? undefined
+              : () => {
+                  // Na janela nova a ficha segue em tempo real; aqui a folha fecha para não duplicar.
+                  if (openSheetWindow(mine.id)) setOpen(false);
+                }
+          }
         />
       )}
     </>
@@ -105,7 +114,7 @@ function MySheet({ props }: { props: Props }) {
 
 /** Conteúdo da aba do jogador, no painel lateral (PC) ou abaixo do mapa (celular). */
 export function PlayerContent(props: Props) {
-  const { tab, mobile, user, rolls, dice } = props;
+  const { tab, mobile, user, history, dice } = props;
   switch (tab) {
     case "mapa":
       return (
@@ -120,13 +129,28 @@ export function PlayerContent(props: Props) {
       return (
         <>
           <DiceTab dice={dice} isGm={false} />
-          <HistoryPanel rolls={rolls} selfId={user.id} isGm={false} loading={props.loading} />
+          <HistoryPanel items={history} selfId={user.id} isGm={false} loading={props.loading} />
         </>
       );
     case "historico":
-      return <HistoryPanel rolls={rolls} selfId={user.id} isGm={false} loading={props.loading} />;
+      return <HistoryPanel items={history} selfId={user.id} isGm={false} loading={props.loading} />;
     case "ficha":
-      return <MySheet props={props} />;
+      return (
+        <>
+          <MySheet props={props} />
+          {/* Abaixo da ficha: o que está rolando na mesa (rolagens e combate de todos). */}
+          <section className="sheet-feed" aria-label="Acontecendo na mesa">
+            <HistoryPanel
+              items={history}
+              selfId={user.id}
+              isGm={false}
+              loading={props.loading}
+              limit={mobile ? undefined : 30}
+              title="Na mesa agora"
+            />
+          </section>
+        </>
+      );
     case "mesa":
       return <PlayersPanel self={user} players={props.players} />;
   }

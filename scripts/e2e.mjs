@@ -205,9 +205,9 @@ try {
   await player.getByLabel("Expressão de dados").fill("2d6+3");
   await player.getByRole("button", { name: "Rolar", exact: true }).click();
   await gm.getByRole("tab", { name: "Histórico" }).click();
-  await gm.getByLabel("Histórico de rolagens").getByText("Ana").first().waitFor();
+  await gm.getByLabel("Histórico da mesa").getByText("Ana").first().waitFor();
   await player.getByRole("tab", { name: "Histórico" }).click();
-  await player.getByLabel("Histórico de rolagens").getByText("Ana").first().waitFor();
+  await player.getByLabel("Histórico da mesa").getByText("Ana").first().waitFor();
 
   log("Rolagem secreta do mestre não aparece para o jogador");
   await gm.getByLabel("Expressão de dados").fill("1d20");
@@ -216,11 +216,11 @@ try {
   await sleep(400);
   check((await player.locator(".roll.secret").count()) === 0, "jogador não viu rolagem secreta");
 
-  log("Jogador cria a ficha, edita o handle e o mestre vê a ficha");
+  log("Jogador cria a ficha, edita o nome e o mestre vê a ficha");
   await player.getByRole("tab", { name: "Ficha" }).click();
   await player.getByRole("button", { name: "Criar ficha" }).click();
   await player.getByRole("button", { name: "Abrir ficha" }).click();
-  await player.getByLabel("Handle").fill("Zeta");
+  await player.getByRole("textbox", { name: "Nome", exact: true }).fill("Zeta");
   await player.getByText(/salvo/i).first().waitFor();
   await gm.getByRole("tab", { name: "Fichas" }).click();
   await gm.getByRole("button", { name: "Zeta", exact: true }).waitFor();

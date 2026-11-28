@@ -9,7 +9,7 @@ import type {
   PresenceUser,
   RollReply,
   RollRequest,
-  RollResult,
+  HistoryItem,
   SceneSummary,
   SceneView,
   TokenView,
@@ -27,6 +27,7 @@ import { ScenesPanel } from "./ScenesPanel";
 import { TokensPanel } from "./TokensPanel";
 import { GmSheetsPanel, HistoryPanel, SheetOverlay } from "./Summary";
 import { Alert, Button, ErrorText, Panel, Tabs, type TabItem } from "./ui";
+import { openSheetWindow } from "./SheetWindow";
 import { useUnseen } from "./useUnseen";
 
 interface Props {
@@ -44,7 +45,7 @@ interface Props {
   onCharacterRemoved: (id: number) => void;
   onSaveCharacter: (id: number, patch: Partial<CharacterData>) => Promise<CharacterReply>;
   onRoll: (request: RollRequest) => Promise<RollReply>;
-  rolls: RollResult[];
+  history: HistoryItem[];
   dice: Dice;
   initiative: InitiativeView;
   selectedTokenId: number | null;
@@ -76,7 +77,7 @@ export function GmPanel(props: Props) {
   const [backup, setBackup] = useState<BackupStatus>();
   const [openSheetId, setOpenSheetId] = useState<number | null>(null);
   const [sheetsError, setSheetsError] = useState<string>();
-  const unseenRolls = useUnseen(props.rolls, tab === "historico");
+  const unseenRolls = useUnseen(props.history, tab === "historico");
   const openSheet = props.characters.find((c) => c.id === openSheetId);
 
   useEffect(() => {
@@ -173,7 +174,7 @@ export function GmPanel(props: Props) {
             <ErrorText>{sheetsError}</ErrorText>
           </>
         )}
-        {tab === "historico" && <HistoryPanel rolls={props.rolls} selfId={self.id} isGm />}
+        {tab === "historico" && <HistoryPanel items={props.history} selfId={self.id} isGm />}
       </div>
       {openSheet && (
         <SheetOverlay
@@ -189,6 +190,9 @@ export function GmPanel(props: Props) {
           onSave={props.onSaveCharacter}
           onRoll={props.onRoll}
           onClose={() => setOpenSheetId(null)}
+          onPopout={() => {
+            if (openSheetWindow(openSheet.id)) setOpenSheetId(null);
+          }}
         />
       )}
     </>

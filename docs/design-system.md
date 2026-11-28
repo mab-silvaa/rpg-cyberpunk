@@ -39,3 +39,12 @@ Aplicadas no código:
 7. **Painel do jogador no PC:** o design mostra só Ficha e Histórico. A lista "Na mesa" e os botões de teste/dano saíram do PC (continuam no celular, aba Mesa; as rolagens seguem pela barra de dados).
 8. **Erro do histórico** ("Tentar de novo"): o histórico vem do socket, sem chamada que falhe.
 9. **Nomes antigos:** quem já tinha nome com 1 caractere ou mais de 24 não consegue entrar de novo com ele; é só escolher um novo.
+
+## Pendências para o Claude Design (histórico unificado, popout e nome no token)
+
+- **Cartão de acontecimento de combate** (dano, cura, derrotado, revivido, vez, início e fim do combate): hoje reaproveita `Card` + `Badge` no formato do cartão de rolagem. Falta um desenho próprio, mais enxuto.
+- **Histórico dentro da ficha** (bloco "Na mesa agora" abaixo da ficha do jogador): falta a prancha com o espaçamento, o título e quantos itens mostrar.
+- **Filtro "Combate"** no histórico (só acontecimentos, sem rolagens): não existe no design; os filtros seguem Todas/Minhas e Todas/Secretas.
+- **Ícone e botão "Abrir em janela"**: usa o ícone `link` do sistema; falta um ícone de janela externa e o desenho do botão na barra da ficha.
+- **Janela da ficha** (popout): reaproveita a folha da ficha; falta a definição da barra superior da janela solta.
+- **Nome no token**: a legenda abaixo do token mostra só a primeira palavra do nome, inteira; falta o desenho para nomes longos (quebra de linha, largura máxima) e o comportamento com zoom afastado.

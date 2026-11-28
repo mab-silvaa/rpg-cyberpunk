@@ -2,6 +2,7 @@ import type { FogShape, FogState } from "./fog.js";
 import type { CharacterData, CharacterView } from "./character.js";
 import type { InitiativeView } from "./initiative.js";
 import type { RollReply, RollRequest, RollResult } from "./dice.js";
+import type { CombatEvent } from "./events.js";
 import type { TokenMove, TokenView } from "./tokens.js";
 
 export const APP_NAME = "Salandra Cyberpunk";
@@ -114,6 +115,8 @@ export interface StateSnapshot {
   fogs: FogState[];
   /** Histórico recente de rolagens; as secretas só vêm para o mestre. */
   rolls: RollResult[];
+  /** Histórico recente de combate (HP, derrotado, turnos); os secretos só vêm para o mestre. */
+  events: CombatEvent[];
   /** Mestre: todas as fichas. Jogador: as próprias. */
   characters: CharacterView[];
   initiative: InitiativeView;
@@ -159,6 +162,8 @@ export interface ServerToClientEvents {
   "fog:add": (sceneId: number, shape: FogShape) => void;
   /** Rolagem nova (as secretas só chegam ao mestre). */
   "dice:result": (roll: RollResult) => void;
+  /** Acontecimento novo de combate (os secretos só chegam ao mestre). */
+  "log:event": (event: CombatEvent) => void;
   /** Ficha nova ou alterada (só para o mestre e o dono). */
   "character:update": (character: CharacterView) => void;
   "character:remove": (id: number) => void;
@@ -185,6 +190,7 @@ export * from "./measure.js";
 export * from "./tokens.js";
 export * from "./fog.js";
 export * from "./dice.js";
+export * from "./events.js";
 export * from "./character.js";
 export * from "./initiative.js";
 export * from "./notes.js";

@@ -12,6 +12,7 @@ import type {
   FogState,
   InitiativeView,
   RollResult,
+  CombatEvent,
   StateSnapshot,
   TokenView,
 } from "@vtt/shared";
@@ -135,6 +136,7 @@ export function snapshotFor(
   tokens: TokenView[],
   fogs: FogState[],
   rolls: RollResult[],
+  events: CombatEvent[],
   characters: CharacterView[],
   initiative: InitiativeView,
 ): StateSnapshot {
@@ -144,6 +146,7 @@ export function snapshotFor(
     tokens,
     fogs,
     rolls,
+    events,
     characters,
     initiative,
   };

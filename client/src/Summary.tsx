@@ -10,11 +10,13 @@ import {
   woundState,
   type CharacterData,
   type CharacterReply,
+  describeEvent,
   type CharacterView,
+  type CombatEvent,
+  type HistoryItem,
   type PresenceUser,
   type RollReply,
   type RollRequest,
-  type RollResult,
 } from "@vtt/shared";
 import { api } from "./api";
 import { CharacterSheet, Vital } from "./CharacterSheet";
@@ -67,7 +69,7 @@ export function SheetSummary({
           </Button>
         </div>
         <div>
-          <div className="t-label">Handle</div>
+          <div className="t-label">Nome</div>
           <div className="sheet-handle">{data.handle || "Sem nome"}</div>
           <div className="actions" style={{ marginTop: 4 }}>
             <WoundBadge data={data} />
@@ -170,17 +172,77 @@ export function StateBox({
 
 export type HistoryFilter = "todas" | "minhas" | "secretas";
 
-/** Histórico de rolagens: Todas/Minhas (jogador) ou Todas/Secretas (mestre). */
+/** Acontecimento de combate (HP, derrotado, turno): um cartão enxuto, sem dados. */
+export function EventCard({ event }: { event: CombatEvent }) {
+  const tone =
+    event.kind === "defeated" || (event.kind === "hp" && (event.to ?? 0) <= 0)
+      ? "danger"
+      : event.kind === "turn"
+        ? "turn"
+        : event.secret
+          ? "gm"
+          : undefined;
+  const badge =
+    event.kind === "hp" ? (
+      (event.to ?? 0) < (event.from ?? 0) ? (
+        <Badge tone="danger" icon="heart">
+          Dano
+        </Badge>
+      ) : (
+        <Badge tone="ok" icon="heart">
+          Cura
+        </Badge>
+      )
+    ) : event.kind === "defeated" ? (
+      <Badge tone="danger" icon="alert">
+        Derrotado
+      </Badge>
+    ) : event.kind === "revived" ? (
+      <Badge tone="ok">Revivido</Badge>
+    ) : event.kind === "turn" ? (
+      <Badge tone="turn" icon="play">
+        Vez
+      </Badge>
+    ) : (
+      <Badge tone="accent">Combate</Badge>
+    );
+  return (
+    <li className={event.secret ? "roll secret" : "roll"}>
+      <Card tone={tone}>
+        <div className="roll-body">
+          <div className="roll-head">
+            <span className="t-label">Combate</span>
+            <span style={{ flex: 1 }} />
+            {event.secret && (
+              <Badge tone="gm" icon="eyeoff">
+                Secreta
+              </Badge>
+            )}
+            {badge}
+          </div>
+          <div className="roll-expr">{describeEvent(event)}</div>
+        </div>
+      </Card>
+    </li>
+  );
+}
+
+/** Histórico unificado da mesa: rolagens e combate. Todas/Minhas (jogador) ou Todas/Secretas (mestre). */
 export function HistoryPanel({
-  rolls,
+  items,
   selfId,
   isGm,
   loading,
+  limit,
+  title = "Últimas 100",
 }: {
-  rolls: RollResult[];
+  items: HistoryItem[];
   selfId: number;
   isGm: boolean;
   loading?: boolean;
+  /** Mostra só os N mais novos (a ficha mostra um trecho; a aba Histórico mostra tudo). */
+  limit?: number;
+  title?: string;
 }) {
   const [filter, setFilter] = useState<HistoryFilter>("todas");
   const filters: { key: HistoryFilter; label: string }[] = isGm
@@ -192,15 +254,18 @@ export function HistoryPanel({
         { key: "todas", label: "Todas" },
         { key: "minhas", label: "Minhas" },
       ];
-  const shown = rolls.filter((r) =>
-    filter === "minhas" ? r.userId === selfId : filter === "secretas" ? r.secret : true,
-  );
+  const filtered = items.filter((item) => {
+    const secret = item.type === "roll" ? item.roll.secret : item.event.secret;
+    const owner = item.type === "roll" ? item.roll.userId : item.event.userId;
+    return filter === "minhas" ? owner === selfId : filter === "secretas" ? secret : true;
+  });
+  const shown = limit === undefined ? filtered : filtered.slice(-limit);
   return (
     <>
       <div className="filter-row">
-        <span className="t-label grow">Últimas 100</span>
+        <span className="t-label grow">{title}</span>
         <SegmentedFilter
-          label="Filtrar rolagens"
+          label="Filtrar histórico"
           options={filters}
           value={filter}
           onChange={setFilter}
@@ -213,17 +278,27 @@ export function HistoryPanel({
       ) : shown.length === 0 ? (
         <StateBox
           icon="dice"
-          title="Nenhuma rolagem ainda"
-          text={filter === "secretas" ? "Nenhuma rolagem secreta." : "Role um dado para ver aqui."}
+          title="Nada por aqui ainda"
+          text={
+            filter === "secretas"
+              ? "Nenhum registro secreto."
+              : "Role um dado ou comece um combate para ver aqui."
+          }
         />
       ) : (
-        <ul className="rolls" aria-label="Histórico de rolagens">
-          {[...shown].reverse().map((roll) => (
-            <RollCard key={roll.id} roll={roll} />
-          ))}
+        <ul className="rolls" aria-label="Histórico da mesa">
+          {[...shown]
+            .reverse()
+            .map((item) =>
+              item.type === "roll" ? (
+                <RollCard key={item.key} roll={item.roll} />
+              ) : (
+                <EventCard key={item.key} event={item.event} />
+              ),
+            )}
         </ul>
       )}
-      {isGm && <p className="details">Rolagens secretas só aparecem para o mestre.</p>}
+      {isGm && <p className="details">Registros secretos só aparecem para o mestre.</p>}
     </>
   );
 }
@@ -237,9 +312,14 @@ export function SheetOverlay({
   onSave,
   onRoll,
   onClose,
+  onPopout,
+  closeLabel = "Fechar",
 }: {
   character: CharacterView;
   readOnly?: boolean;
+  /** Abre a ficha numa janela própria; ausente no celular e dentro da própria janela. */
+  onPopout?: () => void;
+  closeLabel?: string;
   /** Mestre: troca o dono da ficha. */
   players?: PresenceUser[];
   onAssign?: (ownerId: number | null) => void;
@@ -283,8 +363,13 @@ export function SheetOverlay({
               </span>
             </label>
           )}
+          {onPopout && (
+            <Button size="sm" variant="ghost" icon="link" onClick={onPopout}>
+              Abrir em janela
+            </Button>
+          )}
           <Button size="sm" variant="ghost" icon="x" onClick={onClose}>
-            Fechar
+            {closeLabel}
           </Button>
         </div>
         <div className="sheet-frame-body">

@@ -264,7 +264,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
       </div>
 
       <div className="p-grid id">
-        <Box label="Handle" className="span2">
+        <Box label="Nome" className="span2">
           <input
             value={data.handle}
             maxLength={40}

@@ -84,6 +84,11 @@ export function snapToGrid(
   return { x: snap(point.x), y: snap(point.y) };
 }
 
+/** A primeira palavra do nome, inteira (é o que aparece no token do mapa). */
+export function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] || "?";
+}
+
 /** Até duas iniciais do nome, para tokens sem imagem. */
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);

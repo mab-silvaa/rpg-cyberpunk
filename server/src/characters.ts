@@ -209,6 +209,8 @@ export function registerCharacterSocket(
   characters: Characters,
   hub: CharacterHub,
   onChanged: (id: number) => void,
+  /** Depois de gravar: a ficha como estava e como ficou (para o histórico de combate). */
+  onPatched: (before: CharacterView, after: CharacterView) => void = () => undefined,
 ): void {
   const { user } = socket.data;
   socket.on("character:patch", (id, patch, ack) => {
@@ -224,5 +226,6 @@ export function registerCharacterSocket(
     reply({ ok: true, character: updated });
     hub.update(updated, socket.id);
     onChanged(id);
+    onPatched(current, updated);
   });
 }
