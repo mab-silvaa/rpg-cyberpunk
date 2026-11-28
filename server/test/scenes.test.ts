@@ -210,6 +210,14 @@ describe("cenas", () => {
     ).toBe(404);
   });
 
+  it("aceita metros por quadrado decimais (2, 0.1, 2.5)", async () => {
+    for (const metersPerSquare of [2, 0.1, 2.5, 1000]) {
+      const res = await createScene({ name: `M${metersPerSquare}`, metersPerSquare });
+      expect(res.status).toBe(201);
+      expect(res.body.at(-1)).toMatchObject({ metersPerSquare });
+    }
+  });
+
   it("ativar uma cena desativa a outra", async () => {
     await createScene({ name: "A" });
     const list = await createScene({ name: "B" });

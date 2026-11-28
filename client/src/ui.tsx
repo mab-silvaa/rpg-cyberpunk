@@ -278,7 +278,9 @@ export function Stepper({
         value={value}
         min={min}
         max={max}
-        step={step}
+        // "any": o passo só vale para os botões +/−; com um passo numérico o
+        // navegador exige valores alinhados ao mínimo (ex.: min 0.1 só aceita 1.6 e 2.1).
+        step="any"
         onChange={(e) => onChange(Number(e.target.value))}
       />
       <button
