@@ -29,6 +29,7 @@ interface Props {
 
 import { Icon, type IconName } from "./icons";
 import { useSkillCatalog } from "./skillCatalog";
+import { InfoTip } from "./InfoTip";
 import { SkillPicker } from "./SkillPicker";
 import { Badge, Button, ErrorText, IconButton, Tabs, type TabItem } from "./ui";
 
@@ -83,7 +84,6 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
   const [status, setStatus] = useState<SaveState>("salvo");
   const [message, setMessage] = useState<string>();
   const [tab, setTab] = useState<SheetTab>("ficha");
-  const [openDesc, setOpenDesc] = useState<string | null>(null);
   const { isGm, find: findListed } = useSkillCatalog();
   const pending = useRef<Partial<CharacterData>>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -163,7 +163,6 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
   const half = Math.ceil(data.skills.length / 2);
   const skillRow = (skill: SkillEntry, i: number) => {
     const listed = findListed(skill.name);
-    const key = skill.name.toLowerCase();
     const freeEdit = isGm && !ro;
     return (
       <div key={i}>
@@ -182,15 +181,15 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
               </span>
             )}
           </span>
-          {!listed && <Badge tone="muted">Personalizada</Badge>}
+          {!listed && (
+            <Badge tone="gm" icon="brush">
+              Personalizada
+            </Badge>
+          )}
           {listed && (
-            <IconButton
-              icon="eye"
-              size="sm"
-              variant="ghost"
-              label={`Ver o que ${skill.name} faz`}
-              onClick={() => setOpenDesc(openDesc === key ? null : key)}
-            />
+            <InfoTip label={`O que ${skill.name} faz`}>
+              {listed.description || "O mestre ainda não escreveu a descrição."}
+            </InfoTip>
           )}
           <span className="p-cell stat">
             <select
@@ -260,11 +259,6 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
             )}
           </span>
         </div>
-        {listed && openDesc === key && (
-          <p className="details skill-desc">
-            {listed.description || "O mestre ainda não escreveu a descrição."}
-          </p>
-        )}
       </div>
     );
   };

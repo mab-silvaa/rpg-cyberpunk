@@ -112,8 +112,12 @@ interface Wheel {
   block: WheelBlock;
 }
 
-const POPOVER_WIDTH = 280;
-const POPOVER_HEIGHT = 190;
+const POPOVER_WIDTH = 300;
+const POPOVER_GUESS_HEIGHT = 250;
+/** Distância do anel de seleção e margem até a borda do mapa (prancha 27). */
+const POPOVER_GAP = 24;
+const POPOVER_MARGIN = 16;
+const POPOVER_TIP = 12;
 
 interface Props {
   scene: SceneView | null;
@@ -139,7 +143,7 @@ interface Props {
   /** Celular: só olhar (arrastar, régua e fog ficam desligados). */
   viewOnly?: boolean;
   /** PC do jogador: cartão ancorado no token selecionado (acompanha pan e zoom). */
-  tokenPopover?: (token: TokenView) => ReactNode;
+  tokenPopover?: (token: TokenView, helpers: { center: () => void }) => ReactNode;
   pointers?: PointerProps;
 }
 
@@ -311,6 +315,15 @@ export function MapView({
 
   // Mover: o mapa e os tokens arrastam. Com régua ou fog, o arrasto desenha.
   const panning = tool !== "regua" && !fogTool;
+
+  // Altura real do cartão ancorado, medida depois de desenhar, para decidir acima ou abaixo.
+  const popRef = useRef<HTMLDivElement>(null);
+  const [popHeight, setPopHeight] = useState(POPOVER_GUESS_HEIGHT);
+  const popoverId = tokenPopover ? selectedTokenId : null;
+  useLayoutEffect(() => {
+    const h = popRef.current?.offsetHeight;
+    if (h && Math.abs(h - popHeight) > 1) setPopHeight(h);
+  }, [popoverId, popHeight]);
 
   // ---------- Cursores e pings ----------
   const stageRef = useRef<Konva.Stage>(null);
@@ -630,18 +643,23 @@ export function MapView({
   // Cartão ancorado: acima do token (ou abaixo, se não couber), preso às bordas do mapa.
   const popoverToken = tokenPopover ? (tokens.find((t) => t.id === selectedTokenId) ?? null) : null;
   const popoverPos = (() => {
-    if (!popoverToken) return { left: 0, top: 0, transform: "" };
+    if (!popoverToken) return null;
     const cx = view.x + popoverToken.x * view.scale;
     const cy = view.y + popoverToken.y * view.scale;
     const radius = (popoverToken.size * scene.gridPx * view.scale) / 2;
-    const half = POPOVER_WIDTH / 2 + 8;
-    const left = Math.min(Math.max(cx, half), Math.max(half, size.width - half));
-    const above = cy - radius - 12 > POPOVER_HEIGHT;
-    return {
-      left,
-      top: above ? cy - radius - 12 : cy + radius + 12,
-      transform: above ? "translate(-50%, -100%)" : "translate(-50%, 0)",
-    };
+    // Abre acima do token; se não couber, vira para baixo. Desliza para ficar inteiro no mapa.
+    const height = popHeight;
+    const above = cy - radius - POPOVER_GAP - height >= POPOVER_MARGIN;
+    const maxLeft = Math.max(POPOVER_MARGIN, size.width - POPOVER_WIDTH - POPOVER_MARGIN);
+    const left = Math.min(Math.max(cx - POPOVER_WIDTH / 2, POPOVER_MARGIN), maxLeft);
+    const top = above
+      ? cy - radius - POPOVER_GAP - height
+      : Math.min(
+          cy + radius + POPOVER_GAP,
+          Math.max(POPOVER_MARGIN, size.height - height - POPOVER_MARGIN),
+        );
+    const tip = Math.min(Math.max(cx - left, 20), POPOVER_WIDTH - 20);
+    return { left, top, above, tip };
   })();
 
   return (
@@ -719,9 +737,17 @@ export function MapView({
             )}
             {fog?.enabled && <FogLayer shapes={fog.shapes} map={map} translucent={isGm} />}
             {[...tokens]
-              .sort(
-                (a, b) => Number(b.defeated) - Number(a.defeated) || b.size - a.size || a.id - b.id,
-              )
+              .sort((a, b) => {
+                // Embaixo os derrotados; em cima o selecionado e, por último, o da vez (prancha 25).
+                const rank = (t: TokenView) =>
+                  turnTokenId === t.id ? 2 : selectedTokenId === t.id ? 1 : 0;
+                return (
+                  Number(b.defeated) - Number(a.defeated) ||
+                  rank(a) - rank(b) ||
+                  b.size - a.size ||
+                  a.id - b.id
+                );
+              })
               .map((token) => (
                 <TokenShape
                   key={token.id}
@@ -921,12 +947,26 @@ export function MapView({
           <ToolButton icon="fit" label="Ajustar" onClick={() => setView(fitView(size, map))} />
         </div>
       )}
-      {popoverToken && tokenPopover && (
+      {popoverToken && tokenPopover && popoverPos && (
         <div
           className="token-pop"
-          style={{ left: popoverPos.left, top: popoverPos.top, transform: popoverPos.transform }}
+          ref={popRef}
+          data-side={popoverPos.above ? "above" : "below"}
+          style={{ left: popoverPos.left, top: popoverPos.top, width: POPOVER_WIDTH }}
         >
-          {tokenPopover(popoverToken)}
+          {tokenPopover(popoverToken, {
+            center: () =>
+              setView((v) => ({
+                ...v,
+                x: size.width / 2 - popoverToken.x * v.scale,
+                y: size.height / 2 - popoverToken.y * v.scale,
+              })),
+          })}
+          <span
+            className="token-pop-tip"
+            style={{ left: popoverPos.tip - POPOVER_TIP }}
+            aria-hidden="true"
+          />
         </div>
       )}
       {preview && (

@@ -1631,7 +1631,55 @@ code {
 .token-pop {
   position: absolute;
   z-index: 7;
-  width: 280px;
+}
+/* Ponta de 12 px que aponta para o centro do token (prancha 27). */
+.token-pop-tip {
+  position: absolute;
+  width: 24px;
+  height: 12px;
+  background: var(--line-control);
+  pointer-events: none;
+}
+.token-pop-tip::after {
+  content: "";
+  position: absolute;
+  inset: 0 1px 1px;
+  background: var(--surface-1);
+}
+.token-pop[data-side="above"] .token-pop-tip {
+  bottom: -11px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.token-pop[data-side="above"] .token-pop-tip::after {
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.token-pop[data-side="below"] .token-pop-tip {
+  top: -11px;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.token-pop[data-side="below"] .token-pop-tip::after {
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.token-card.pop .token-card-name {
+  font-size: 20px;
+  line-height: 24px;
+}
+.token-card.pop .token-card-head {
+  align-items: flex-start;
+}
+.token-card-sp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 6px;
+  font: 500 13px/18px var(--font-mono);
+  color: var(--text-muted);
+}
+.token-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-right: 6px;
 }
 .token-card.pop .token-card-in .card-in {
   padding: 12px 8px 14px 14px;
@@ -3564,4 +3612,100 @@ code {
 }
 .win-alert {
   padding: 8px 16px;
+}
+
+/* ---------- Catálogo de skills: busca, lista e balão (prancha 26) ---------- */
+.skill-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 12px;
+  color: var(--text-muted);
+}
+.skill-search input {
+  flex: 1;
+  min-width: 0;
+}
+.skill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--line-control);
+  background: var(--surface-1);
+}
+.skill-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  cursor: pointer;
+  font: 500 14px var(--font-body);
+}
+.skill-list li.on {
+  background: rgba(34, 229, 255, 0.1);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.skill-opt-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.skill-opt-cat {
+  font: 400 11px var(--font-mono);
+  color: var(--text-dim);
+}
+.skill-empty {
+  color: var(--text-muted);
+  cursor: default;
+}
+.infotip {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.infotip-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.infotip-btn:hover,
+.infotip-btn[aria-expanded="true"] {
+  color: var(--accent);
+}
+.infotip-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.infotip-balloon {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-30%);
+  width: 240px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-control);
+  background: var(--surface-2);
+  color: var(--text);
+  font: 400 13px/19px var(--font-body);
+  text-align: left;
+  white-space: pre-wrap;
+}
+@media (max-width: 700px) {
+  .infotip-btn {
+    width: 44px;
+    height: 44px;
+  }
 }

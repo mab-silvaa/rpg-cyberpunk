@@ -270,10 +270,9 @@ try {
       description: "Tiros com pistola.",
     },
   );
-  await player
-    .getByLabel("Escolher uma skill do catálogo")
-    .selectOption({ label: "Handgun (REF)" });
-  await player.getByText("Tiros com pistola.").waitFor();
+  await player.getByRole("combobox", { name: "Escolher uma skill do catálogo" }).fill("handg");
+  await player.getByRole("option", { name: /Handgun/ }).click();
+  await player.getByText("Tiros com pistola.").first().waitFor();
   await player.getByRole("button", { name: "Adicionar skill" }).click();
   check(
     (await player.getByRole("button", { name: "Nova arma" }).count()) === 0,
@@ -303,10 +302,9 @@ try {
   await gm.getByRole("button", { name: "Criar skill" }).click();
   await gm.getByText("Skill salva").waitFor();
   await player.getByRole("tab", { name: "Ficha" }).last().click();
-  await player
-    .getByLabel("Escolher uma skill do catálogo")
-    .selectOption({ label: "Hackear drones (INT)" });
-  await player.getByText("Invadir drones de segurança.").waitFor();
+  await player.getByRole("combobox", { name: "Escolher uma skill do catálogo" }).fill("hackear");
+  await player.getByRole("option", { name: /Hackear drones/ }).hover();
+  await player.getByText("Invadir drones de segurança.").first().waitFor();
 
   log("Filtros em grupo: o mestre troca o filtro das fichas");
   await gm.getByRole("tab", { name: "Fichas" }).click();

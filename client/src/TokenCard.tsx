@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { initials, type CharacterView, type TokenCondition, type TokenView } from "@vtt/shared";
+import { initials, type TokenCondition, type TokenView } from "@vtt/shared";
 import { Vital } from "./CharacterSheet";
 import { Badge, Button, Card, IconButton } from "./ui";
 
@@ -10,7 +10,7 @@ const CONDITION_LABEL: Record<TokenCondition, string> = {
 };
 
 /** Miniatura do token: círculo (jogador) ou hexágono (NPC), com o anel hostil e o X de derrotado. */
-function Thumb({ token }: { token: TokenView }) {
+function Thumb({ token, size = 48 }: { token: TokenView; size?: number }) {
   const [broken, setBroken] = useState(false);
   const npc = token.ownerId === null;
   const fill = token.defeated ? "var(--surface-3)" : token.color;
@@ -20,13 +20,16 @@ function Thumb({ token }: { token: TokenView }) {
   }).join(" ");
   if (token.imageUrl && !broken) {
     return (
-      <span className={`token-photo ${npc ? "hex" : ""} ${token.defeated ? "defeated" : ""}`}>
+      <span
+        className={`token-photo ${npc ? "hex" : ""} ${token.defeated ? "defeated" : ""}`}
+        style={{ width: size, height: size }}
+      >
         <img src={token.imageUrl} alt="" onError={() => setBroken(true)} />
       </span>
     );
   }
   return (
-    <svg width={48} height={48} viewBox="0 0 48 48" aria-hidden="true" style={{ flex: "none" }}>
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" style={{ flex: "none" }}>
       {token.hostile && (
         <circle
           cx={24}
@@ -76,16 +79,17 @@ function Thumb({ token }: { token: TokenView }) {
 export function TokenCard({
   token,
   selfId,
-  myCharacter,
   onOpenSheet,
+  onCenter,
   onClose,
   popover = false,
 }: {
   token: TokenView;
   selfId: number;
-  /** Ficha do próprio jogador, para a armadura (SP) do seu token. */
-  myCharacter: CharacterView | undefined;
+  /** Abre a ficha (celular: "Abrir ficha"; PC: "Ver ficha", só do dono). */
   onOpenSheet: () => void;
+  /** PC: leva o mapa até o token. */
+  onCenter?: () => void;
   onClose: () => void;
   /** PC: cartão solto sobre o mapa, ancorado no token (sem a alça de arrastar nem o botão de ficha). */
   popover?: boolean;
@@ -112,11 +116,8 @@ export function TokenCard({
     token.hp !== null &&
     token.hp.max > 0 &&
     !token.defeated;
-  const showSp =
-    mine &&
-    myCharacter !== undefined &&
-    myCharacter.id === token.characterId &&
-    myCharacter.data.bodySpMax > 0;
+  // SP dos personagens de jogador aparece para todos os jogadores; o de NPC e hostil só para o mestre.
+  const sp = !token.hostile && isPlayerToken && !token.defeated ? token.sp : null;
 
   return (
     <div
@@ -128,7 +129,7 @@ export function TokenCard({
       <Card className="token-card-in">
         {!popover && <div className="token-card-grab" aria-hidden="true" />}
         <div className="token-card-head">
-          <Thumb token={token} />
+          <Thumb token={token} size={popover ? 96 : 48} />
           <div className="token-card-id">
             <h2 className="token-card-name">{token.name}</h2>
             <div className="token-card-badges">
@@ -146,15 +147,14 @@ export function TokenCard({
         {numbers && token.hp && (
           <div className="token-card-stats">
             <Vital icon="heart" label="HP" value={token.hp.current} max={token.hp.max} tone="ok" />
-            {showSp && myCharacter && (
-              <Vital
-                icon="shield"
-                label="SP"
-                value={myCharacter.data.bodySp}
-                max={myCharacter.data.bodySpMax}
-                tone="accent"
-              />
-            )}
+          </div>
+        )}
+        {sp && (
+          <div className="token-card-sp">
+            <span className="t-label">SP</span>
+            <span className="mono">
+              Cabeça {sp.head} · Corpo {sp.body}
+            </span>
           </div>
         )}
         {!numbers && state && (
@@ -169,6 +169,24 @@ export function TokenCard({
               ? "Este token ainda não tem ficha."
               : "Este token não tem ficha. O mestre pode criar uma."}
           </p>
+        )}
+        {popover && (
+          <div className="token-card-actions">
+            <Button
+              variant="primary"
+              size="sm"
+              icon={mine && token.characterId !== null ? "sheet" : "lock"}
+              disabled={!(mine && token.characterId !== null)}
+              onClick={onOpenSheet}
+            >
+              Ver ficha
+            </Button>
+            {onCenter && (
+              <Button variant="ghost" size="sm" icon="fit" onClick={onCenter}>
+                Centralizar no mapa
+              </Button>
+            )}
+          </div>
         )}
         {!popover && mine && token.characterId !== null && (
           <Button variant="primary" size="lg" block icon="sheet" onClick={onOpenSheet}>

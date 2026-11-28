@@ -393,13 +393,13 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       tokenPopover={
         user.isGm || narrow
           ? undefined
-          : (token) => (
+          : (token, { center }) => (
               <TokenCard
                 popover
+                onCenter={center}
                 token={token}
                 selfId={user.id}
-                myCharacter={myCharacter}
-                onOpenSheet={noSelect}
+                onOpenSheet={() => setPlayerTab("ficha")}
                 onClose={() => setSelectedTokenId(null)}
               />
             )
@@ -461,7 +461,6 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
             <TokenCard
               token={selectedToken}
               selfId={user.id}
-              myCharacter={myCharacter}
               onOpenSheet={() => {
                 setSelectedTokenId(null);
                 setPlayerTab("ficha");
@@ -640,7 +639,6 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
 }
 
 const noRuler = (): void => undefined;
-const noSelect = (): void => undefined;
 
 function upsertCharacter(list: CharacterView[], c: CharacterView): CharacterView[] {
   return list.some((x) => x.id === c.id) ? list.map((x) => (x.id === c.id ? c : x)) : [...list, c];

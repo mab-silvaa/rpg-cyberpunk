@@ -12,9 +12,9 @@ import {
   Text,
 } from "react-konva";
 import {
-  firstName,
   initials,
   snapToGrid,
+  tokenLabel,
   TOKEN_MOVE_PER_SECOND,
   type TokenMove,
   type TokenView,
@@ -35,7 +35,12 @@ const SURFACE_3 = "#1c2234";
 const TEXT_DIM = "#a3acc7";
 const HOSTILE_RING_GAP = 4;
 const RADIUS_PER_SQUARE = 0.42;
-const MIN_RADIUS_PX = 11;
+/** Zoom bem afastado: o token para de encolher em 15 px de diâmetro (prancha 25). */
+const MIN_RADIUS_PX = 7.5;
+/** Abaixo desse raio na tela, as iniciais saem. */
+const INITIALS_MIN_RADIUS_PX = 12;
+/** Abaixo desse zoom só o selecionado, o da vez e o que está sob o mouse têm etiqueta. */
+const LABEL_MIN_SCALE = 0.5;
 const MIN_TOUCH_PX = 44;
 
 interface Props {
@@ -205,7 +210,7 @@ export function TokenShape({
           </Group>
         )}
       </Group>
-      {!image && !failed && !defeated && (
+      {!image && !failed && !defeated && r * scale >= INITIALS_MIN_RADIUS_PX && (
         <Text
           text={initials(token.name)}
           x={-r}
@@ -272,27 +277,83 @@ export function TokenShape({
       {token.hp && token.hp.max > 0 && (
         <HpBar hp={token.hp} width={Math.max(2 * r, 40 * px)} y={-r - 9 * px} scale={scale} />
       )}
-      {scale >= 1 && (
-        <Label
-          x={0}
-          y={(token.hostile ? ringR : r) + 4 * px}
-          scaleX={px}
-          scaleY={px}
-          listening={false}
-        >
-          <Tag fill="rgba(7,8,13,0.85)" />
-          <Text
-            text={firstName(token.name)}
-            textDecoration={defeated ? "line-through" : ""}
-            fontFamily="JetBrains Mono, monospace"
-            fontStyle="600"
-            fontSize={11}
-            fill={TEXT}
-            padding={3}
-          />
-        </Label>
-      )}
+      <TokenLabels
+        token={token}
+        r={token.hostile ? ringR : r}
+        px={px}
+        scale={scale}
+        defeated={defeated}
+        showShort={scale >= LABEL_MIN_SCALE || selected || turn || hover}
+        showFull={selected || hover}
+      />
     </Group>
+  );
+}
+
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+/** Largura do texto na etiqueta (mono 600), para centralizá-la sob o token. */
+function textWidth(text: string, size: number): number {
+  measureCtx ??= document.createElement("canvas").getContext("2d");
+  if (!measureCtx) return text.length * size * 0.6;
+  measureCtx.font = `600 ${size}px JetBrains Mono, monospace`;
+  return measureCtx.measureText(text).width;
+}
+
+/**
+ * Etiquetas do token (prancha 25): a curta embaixo, de 10 a 12 px conforme o zoom, e o nome inteiro
+ * acima quando o token está selecionado ou sob o mouse.
+ */
+function TokenLabels({
+  token,
+  r,
+  px,
+  scale,
+  defeated,
+  showShort,
+  showFull,
+}: {
+  token: TokenView;
+  r: number;
+  px: number;
+  scale: number;
+  defeated: boolean;
+  showShort: boolean;
+  showFull: boolean;
+}) {
+  const size = Math.min(12, Math.max(10, 12 * scale));
+  const short = tokenLabel(token.name);
+  const full = token.name.trim();
+  const pad = 3;
+  const tag = (text: string, y: number, key: string, above: boolean) => {
+    const width = textWidth(text, size) + pad * 2;
+    const height = size + pad * 2 + 2;
+    return (
+      <Label
+        key={key}
+        x={-(width * px) / 2}
+        y={above ? y - height * px : y}
+        scaleX={px}
+        scaleY={px}
+        listening={false}
+      >
+        <Tag fill="rgba(7,8,13,0.88)" stroke={above ? ACCENT : undefined} strokeWidth={1} />
+        <Text
+          text={text}
+          textDecoration={defeated ? "line-through" : ""}
+          fontFamily="JetBrains Mono, monospace"
+          fontStyle="600"
+          fontSize={size}
+          fill={defeated ? TEXT_DIM : TEXT}
+          padding={pad}
+        />
+      </Label>
+    );
+  };
+  return (
+    <>
+      {showFull && full !== short && tag(full, -r - 14 * px, "full", true)}
+      {showShort && tag(short, r + 4 * px, "short", false)}
+    </>
   );
 }
 

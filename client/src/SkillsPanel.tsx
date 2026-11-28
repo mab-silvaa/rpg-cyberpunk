@@ -50,6 +50,7 @@ export function SkillsPanel() {
   const confirm = useConfirm();
   const { skills, refresh } = useSkillCatalog();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [search, setSearch] = useState("");
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -150,6 +151,11 @@ export function SkillsPanel() {
     }
   }
 
+  const needle = search.trim().toLowerCase();
+  const shownSkills = needle
+    ? skills.filter((s) => `${s.name} ${s.stat} ${s.category}`.toLowerCase().includes(needle))
+    : skills;
+
   const exportFile = () => {
     const link = document.createElement("a");
     link.href = "/api/skills/export";
@@ -201,14 +207,25 @@ export function SkillsPanel() {
           }}
         />
       </div>
+      {needle && shownSkills.length === 0 && (
+        <p className="details">Nenhuma skill com esse nome.</p>
+      )}
       {skills.length === 0 && !draft && (
         <p className="details">
           O catálogo está vazio. Crie skills, importe um arquivo ou acrescente as skills do jogo (só
           nomes e STATs, sem descrição).
         </p>
       )}
+      {skills.length > 8 && (
+        <TextField
+          label="Buscar no catálogo"
+          value={search}
+          placeholder="Nome, STAT ou grupo"
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      )}
       <ul className="list">
-        {skills.map((skill) => (
+        {shownSkills.map((skill) => (
           <li key={skill.id} className={`row ${draft?.id === skill.id ? "selected" : ""}`}>
             <span className="row-name">
               <button

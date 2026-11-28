@@ -55,11 +55,19 @@ const isDefeated = (
   (row.defeated === 1 || (row.hostile === 1 && hp !== null && hp.max > 0 && hp.current <= 0));
 
 const toView = (row: TokenRow): TokenView => {
-  const hp = row.char_data ? hpOf(JSON.parse(row.char_data) as CharacterData) : null;
-  return viewOf(row, hp);
+  const data = row.char_data ? (JSON.parse(row.char_data) as CharacterData) : null;
+  return viewOf(
+    row,
+    data ? hpOf(data) : null,
+    data ? { head: data.headSp, body: data.bodySp } : null,
+  );
 };
 
-const viewOf = (row: TokenRow, hp: { current: number; max: number } | null): TokenView => ({
+const viewOf = (
+  row: TokenRow,
+  hp: { current: number; max: number } | null,
+  sp: { head: number; body: number } | null,
+): TokenView => ({
   id: row.id,
   sceneId: row.scene_id,
   name: row.name,
@@ -75,6 +83,7 @@ const viewOf = (row: TokenRow, hp: { current: number; max: number } | null): Tok
   characterId: row.character_id,
   condition: hp !== null && hp.max > 0 ? conditionOf(hp) : null,
   hp,
+  sp,
 });
 
 const hpOf = (data: CharacterData): { current: number; max: number } => ({
@@ -215,11 +224,12 @@ export class Tokens {
 
   /** O que este usuário pode ver do token: jogador não recebe o HP de fichas sem dono (NPCs). */
   forUser(user: User, token: TokenView): TokenView {
-    if (user.isGm || !token.hp || token.characterId === null) return token;
+    if (user.isGm || token.characterId === null) return token;
     const owner = this.db
       .prepare("SELECT owner_id FROM characters WHERE id = ?")
       .get(token.characterId) as { owner_id: number | null } | undefined;
-    return owner?.owner_id == null ? { ...token, hp: null } : token;
+    // Ficha sem dono (NPC): nem HP nem SP vão ao jogador.
+    return owner?.owner_id == null ? { ...token, hp: null, sp: null } : token;
   }
 
   byCharacter(characterId: number): TokenView[] {
