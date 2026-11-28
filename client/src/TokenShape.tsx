@@ -78,8 +78,6 @@ export function TokenShape({
 }: Props) {
   const { image, failed } = useImageState(token.imageUrl);
   const [hover, setHover] = useState(false);
-  /** Token de jogador (ligado a uma ficha): o nome fica sempre visível, sem precisar do mouse. */
-  const isPlayerToken = token.characterId !== null;
   const lastEmit = useRef(0);
   const r = Math.max(token.size * gridPx * RADIUS_PER_SQUARE, MIN_RADIUS_PX / scale);
   const npc = token.ownerId === null;
@@ -285,8 +283,8 @@ export function TokenShape({
         px={px}
         scale={scale}
         defeated={defeated}
-        showShort={scale >= LABEL_MIN_SCALE || selected || turn || hover || isPlayerToken}
-        showFull={selected || hover || isPlayerToken}
+        showShort={scale >= LABEL_MIN_SCALE || selected || turn || hover}
+        showFull={selected || hover}
       />
     </Group>
   );
@@ -303,7 +301,7 @@ function textWidth(text: string, size: number): number {
 
 /**
  * Etiquetas do token (prancha 25): a curta embaixo, de 10 a 12 px conforme o zoom, e o nome inteiro
- * acima quando o token está selecionado, sob o mouse ou é de jogador (sempre visível).
+ * acima quando o token está selecionado ou sob o mouse.
  */
 function TokenLabels({
   token,
