@@ -227,6 +227,11 @@ try {
 
   log("Ficha: arma com skill escolhida na lista, ROF e notas ficam salvos");
   await player.getByRole("button", { name: "Acrescentar as skills do jogo" }).click();
+  check(
+    (await player.getByRole("button", { name: "Nova arma" }).count()) === 0,
+    "armas ficam fora da aba principal da ficha",
+  );
+  await player.getByRole("tab", { name: "Armas" }).click();
   await player.getByRole("button", { name: "Nova arma" }).click();
   await player.getByLabel("Skill da arma").selectOption({ index: 1 });
   await player.getByLabel("ROF").fill("2");

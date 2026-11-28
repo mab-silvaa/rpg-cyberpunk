@@ -2292,6 +2292,27 @@ code {
   text-transform: uppercase;
   color: var(--text-muted);
 }
+.p-strip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 8px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.p-strip-row .p-strip {
+  border: 0;
+  flex: 1;
+}
+.p-strip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 4px 0;
+}
 .p-grid {
   display: grid;
   gap: 1px;
