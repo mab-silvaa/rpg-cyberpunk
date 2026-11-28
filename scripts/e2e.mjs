@@ -201,6 +201,23 @@ try {
   check(shown.snapshot.tokens.length === 2, "inimigo voltou a aparecer");
   shown.socket.close();
 
+  log("Jogador clica no token de um NPC e vê o cartão ancorado, sem ficha nem HP");
+  const mapBox = await player.locator(".map").boundingBox();
+  // O mapa de teste (800x600) abre ajustado e centralizado, com zoom máximo de 1,5.
+  const fit = Math.min(1.5, mapBox.width / 800, mapBox.height / 600);
+  await player.mouse.click(
+    mapBox.x + (mapBox.width - 800 * fit) / 2 + boss.x * fit,
+    mapBox.y + (mapBox.height - 600 * fit) / 2 + boss.y * fit,
+  );
+  const popover = player.locator(".token-pop");
+  await popover.waitFor();
+  const popText = await popover.innerText();
+  check(popText.toLowerCase().includes("chefe"), `cartão mostra o nome (mostrou: ${popText})`);
+  check(!/\d+\s*\/\s*\d+/.test(popText), "cartão do NPC não vaza números de HP");
+  if (shots) await player.screenshot({ path: path.join(shots, "e2e-cartao-token.png") });
+  await player.keyboard.press("Escape");
+  await popover.waitFor({ state: "detached" });
+
   log("Jogador rola 2d6+3 pela tela e o mestre vê o resultado");
   await player.getByLabel("Expressão de dados").fill("2d6+3");
   await player.getByRole("button", { name: "Rolar", exact: true }).click();

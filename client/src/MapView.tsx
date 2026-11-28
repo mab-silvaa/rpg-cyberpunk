@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type Konva from "konva";
 import {
   Circle,
@@ -67,6 +67,9 @@ type Draft =
   | { kind: "rect"; mode: FogMode; x1: number; y1: number; x2: number; y2: number }
   | { kind: "brush"; mode: FogMode; points: number[] };
 
+const POPOVER_WIDTH = 280;
+const POPOVER_HEIGHT = 190;
+
 interface Props {
   scene: SceneView | null;
   /** Prévia do mestre: os jogadores não veem esta cena. */
@@ -90,6 +93,8 @@ interface Props {
   hasInitiativeBar?: boolean;
   /** Celular: só olhar (arrastar, régua e fog ficam desligados). */
   viewOnly?: boolean;
+  /** PC do jogador: cartão ancorado no token selecionado (acompanha pan e zoom). */
+  tokenPopover?: (token: TokenView) => ReactNode;
 }
 
 function RulerShape({
@@ -155,6 +160,7 @@ export function MapView({
   onLeavePreview,
   turnTokenId = null,
   hasInitiativeBar = false,
+  tokenPopover,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -362,6 +368,23 @@ export function MapView({
     }
     ctx.fillStrokeShape(shape);
   };
+
+  // Cartão ancorado: acima do token (ou abaixo, se não couber), preso às bordas do mapa.
+  const popoverToken = tokenPopover ? (tokens.find((t) => t.id === selectedTokenId) ?? null) : null;
+  const popoverPos = (() => {
+    if (!popoverToken) return { left: 0, top: 0, transform: "" };
+    const cx = view.x + popoverToken.x * view.scale;
+    const cy = view.y + popoverToken.y * view.scale;
+    const radius = (popoverToken.size * scene.gridPx * view.scale) / 2;
+    const half = POPOVER_WIDTH / 2 + 8;
+    const left = Math.min(Math.max(cx, half), Math.max(half, size.width - half));
+    const above = cy - radius - 12 > POPOVER_HEIGHT;
+    return {
+      left,
+      top: above ? cy - radius - 12 : cy + radius + 12,
+      transform: above ? "translate(-50%, -100%)" : "translate(-50%, 0)",
+    };
+  })();
 
   return (
     <div
@@ -594,6 +617,14 @@ export function MapView({
             onClick={() => setView((v) => zoomAt(v, centre, 1))}
           />
           <ToolButton icon="fit" label="Ajustar" onClick={() => setView(fitView(size, map))} />
+        </div>
+      )}
+      {popoverToken && tokenPopover && (
+        <div
+          className="token-pop"
+          style={{ left: popoverPos.left, top: popoverPos.top, transform: popoverPos.transform }}
+        >
+          {tokenPopover(popoverToken)}
         </div>
       )}
       {preview && (
