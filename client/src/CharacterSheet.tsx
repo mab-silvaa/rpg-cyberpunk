@@ -152,7 +152,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
     return skill ? total(skill) : null;
   };
 
-  const skillNames = data.skills.map((s) => s.name);
+  const skillNames = data.skills.map((s) => s.name).filter(Boolean);
   const ro = readOnly === true;
   const effMax = humanityMax(data);
 
