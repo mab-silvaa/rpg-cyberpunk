@@ -160,7 +160,6 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
   const removeAt = <K extends "weapons" | "cyberware" | "gear">(key: K, i: number) =>
     edit(key, data[key].filter((_, j) => j !== i) as CharacterData[K]);
 
-  const half = Math.ceil(data.skills.length / 2);
   const skillRow = (skill: SkillEntry, i: number) => {
     const listed = findListed(skill.name);
     const freeEdit = isGm && !ro;
@@ -542,15 +541,9 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
                   </div>
                 )}
               </div>
-              <div className="p-skill-cols">
-                <div className="p-table">
-                  {skillHead}
-                  {data.skills.slice(0, half).map((skill, i) => skillRow(skill, i))}
-                </div>
-                <div className="p-table">
-                  {skillHead}
-                  {data.skills.slice(half).map((skill, i) => skillRow(skill, half + i))}
-                </div>
+              <div className="p-table">
+                {skillHead}
+                {data.skills.map((skill, i) => skillRow(skill, i))}
               </div>
             </div>
           </div>
