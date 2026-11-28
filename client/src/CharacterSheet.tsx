@@ -28,7 +28,17 @@ interface Props {
 }
 
 import { Icon, type IconName } from "./icons";
-import { Badge, Button, ErrorText, IconButton } from "./ui";
+import { Badge, Button, ErrorText, IconButton, Tabs, type TabItem } from "./ui";
+
+type SheetTab = "ficha" | "cyberware" | "armas" | "equipamento";
+
+/** Personagem na primeira aba; tudo que é item (implantes, armas, equipamento) em abas próprias. */
+const SHEET_TABS: TabItem<SheetTab>[] = [
+  { key: "ficha", label: "Ficha", icon: "sheet" },
+  { key: "armas", label: "Armas", icon: "shield" },
+  { key: "cyberware", label: "Cyberware", icon: "signal" },
+  { key: "equipamento", label: "Equipamento", icon: "order" },
+];
 
 type SaveState = "salvo" | "salvando" | "erro";
 const SAVE_DELAY_MS = 600;
@@ -70,6 +80,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState<SaveState>("salvo");
   const [message, setMessage] = useState<string>();
+  const [tab, setTab] = useState<SheetTab>("ficha");
   const pending = useRef<Partial<CharacterData>>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -263,173 +274,240 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
         </span>
       </div>
 
-      <div className="p-grid id">
-        <Box label="Nome" className="span2">
-          <input
-            value={data.handle}
-            maxLength={40}
-            disabled={ro}
-            onChange={(e) => edit("handle", e.target.value)}
-          />
-        </Box>
-        <Box label="Role" className="span2">
-          <input
-            value={data.role}
-            maxLength={40}
-            disabled={ro}
-            onChange={(e) => edit("role", e.target.value)}
-          />
-        </Box>
-        <Box label="Rank">
-          <NumInput
-            value={data.rank}
-            min={0}
-            max={10}
-            disabled={ro}
-            onValue={(n) => edit("rank", n)}
-          />
-        </Box>
-        <div className="p-box p-roll">
-          <Button
-            size="sm"
-            icon="dice"
-            onClick={() => roll(`1d10+${data.stats.REF}`, "Iniciativa")}
-          >
-            Iniciativa 1d10+REF
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => roll("1d10", `Death Save (precisa tirar menos que ${deathSave(data)})`)}
-          >
-            Death Save
-          </Button>
-        </div>
-      </div>
+      <Tabs tabs={SHEET_TABS} active={tab} onChange={setTab} label="Seções da ficha" row />
 
-      <div className="p-grid stats">
-        {STAT_KEYS.map((key: StatKey) => (
-          <Box label={key} key={key} big>
-            <input
-              type="number"
-              min={0}
-              max={CHARACTER_LIMITS.stat}
-              disabled={ro}
-              value={data.stats[key]}
-              onChange={(e) =>
-                edit("stats", { ...data.stats, [key]: Math.trunc(Number(e.target.value)) || 0 })
-              }
-            />
-          </Box>
-        ))}
-      </div>
-
-      <div className="p-cols">
-        <div className="p-col">
-          <h4 className="p-strip">Vitais e armadura</h4>
-          <div className="p-grid vitals3">
-            <Box
-              label="HP"
-              suffix={`/ ${hpMax}`}
-              error={hpOver ? `HP máximo é ${hpMax}.` : undefined}
-            >
-              <NumInput
-                value={data.hpCurrent}
-                min={0}
-                max={CHARACTER_LIMITS.hp}
+      {tab === "ficha" && (
+        <div role="tabpanel" aria-label="Ficha">
+          <div className="p-grid id">
+            <Box label="Nome" className="span2">
+              <input
+                value={data.handle}
+                maxLength={40}
                 disabled={ro}
-                onValue={(n) => edit("hpCurrent", n)}
+                onChange={(e) => edit("handle", e.target.value)}
               />
             </Box>
-            <Box label="Humanity" suffix={`/ ${effMax}`}>
-              <NumInput
-                value={data.humanityCurrent}
-                min={0}
-                max={999}
+            <Box label="Role" className="span2">
+              <input
+                value={data.role}
+                maxLength={40}
                 disabled={ro}
-                onValue={(n) => edit("humanityCurrent", n)}
+                onChange={(e) => edit("role", e.target.value)}
               />
             </Box>
-            <Box label="Luck" suffix={`/ ${data.stats.LUCK}`}>
+            <Box label="Rank">
               <NumInput
-                value={data.luckCurrent}
+                value={data.rank}
                 min={0}
-                max={999}
+                max={10}
                 disabled={ro}
-                onValue={(n) => edit("luckCurrent", n)}
+                onValue={(n) => edit("rank", n)}
               />
             </Box>
-            <Box label="Death Save" readOnly>
-              <input readOnly value={deathSave(data)} disabled />
-            </Box>
-            <Box label="SP cabeça" suffix={`/ ${data.headSpMax}`}>
-              <NumInput
-                value={data.headSp}
-                min={0}
-                max={30}
-                disabled={ro}
-                onValue={(n) => edit("headSp", n)}
-              />
-            </Box>
-            <Box label="SP corpo" suffix={`/ ${data.bodySpMax}`}>
-              <NumInput
-                value={data.bodySp}
-                min={0}
-                max={30}
-                disabled={ro}
-                onValue={(n) => edit("bodySp", n)}
-              />
-            </Box>
-            <Box label="SP cabeça (máx.)">
-              <NumInput
-                value={data.headSpMax}
-                min={0}
-                max={30}
-                disabled={ro}
-                onValue={(n) => edit("headSpMax", n)}
-              />
-            </Box>
-            <Box label="SP corpo (máx.)">
-              <NumInput
-                value={data.bodySpMax}
-                min={0}
-                max={30}
-                disabled={ro}
-                onValue={(n) => edit("bodySpMax", n)}
-              />
-            </Box>
-            <Box label="EMP atual" readOnly>
-              <input readOnly value={Math.floor(data.humanityCurrent / 10)} disabled />
-            </Box>
-          </div>
-          <div className="p-state">
-            <span className="t-label">Estado</span>
-            {wound === "mortal" ? (
-              <Badge tone="danger" icon="alert">
-                Mortalmente ferido
-              </Badge>
-            ) : wound === "serious" ? (
-              <Badge tone="turn" icon="alert">
-                Gravemente ferido
-              </Badge>
-            ) : (
-              <Badge tone="ok">Em pé</Badge>
-            )}
-          </div>
-          <div className="p-track-wrap">
-            <span className="t-label">Trilha de HP</span>
-            <div className="p-track" aria-hidden="true">
-              {Array.from({ length: Math.min(hpMax, 60) }, (_, n) => (
-                <i
-                  key={n}
-                  className={`${n < data.hpCurrent ? "on" : ""} ${n < seriouslyWoundedAt(data) ? "serious" : ""}`}
-                />
-              ))}
+            <div className="p-box p-roll">
+              <Button
+                size="sm"
+                icon="dice"
+                onClick={() => roll(`1d10+${data.stats.REF}`, "Iniciativa")}
+              >
+                Iniciativa 1d10+REF
+              </Button>
+              <Button
+                size="sm"
+                onClick={() =>
+                  roll("1d10", `Death Save (precisa tirar menos que ${deathSave(data)})`)
+                }
+              >
+                Death Save
+              </Button>
             </div>
-            <span className="details">
-              zona de ferimento grave (até {seriouslyWoundedAt(data)})
-            </span>
           </div>
 
+          <div className="p-grid stats">
+            {STAT_KEYS.map((key: StatKey) => (
+              <Box label={key} key={key} big>
+                <input
+                  type="number"
+                  min={0}
+                  max={CHARACTER_LIMITS.stat}
+                  disabled={ro}
+                  value={data.stats[key]}
+                  onChange={(e) =>
+                    edit("stats", { ...data.stats, [key]: Math.trunc(Number(e.target.value)) || 0 })
+                  }
+                />
+              </Box>
+            ))}
+          </div>
+
+          <div className="p-cols">
+            <div className="p-col">
+              <h4 className="p-strip">Vitais e armadura</h4>
+              <div className="p-grid vitals3">
+                <Box
+                  label="HP"
+                  suffix={`/ ${hpMax}`}
+                  error={hpOver ? `HP máximo é ${hpMax}.` : undefined}
+                >
+                  <NumInput
+                    value={data.hpCurrent}
+                    min={0}
+                    max={CHARACTER_LIMITS.hp}
+                    disabled={ro}
+                    onValue={(n) => edit("hpCurrent", n)}
+                  />
+                </Box>
+                <Box label="Humanity" suffix={`/ ${effMax}`}>
+                  <NumInput
+                    value={data.humanityCurrent}
+                    min={0}
+                    max={999}
+                    disabled={ro}
+                    onValue={(n) => edit("humanityCurrent", n)}
+                  />
+                </Box>
+                <Box label="Luck" suffix={`/ ${data.stats.LUCK}`}>
+                  <NumInput
+                    value={data.luckCurrent}
+                    min={0}
+                    max={999}
+                    disabled={ro}
+                    onValue={(n) => edit("luckCurrent", n)}
+                  />
+                </Box>
+                <Box label="Death Save" readOnly>
+                  <input readOnly value={deathSave(data)} disabled />
+                </Box>
+                <Box label="SP cabeça" suffix={`/ ${data.headSpMax}`}>
+                  <NumInput
+                    value={data.headSp}
+                    min={0}
+                    max={30}
+                    disabled={ro}
+                    onValue={(n) => edit("headSp", n)}
+                  />
+                </Box>
+                <Box label="SP corpo" suffix={`/ ${data.bodySpMax}`}>
+                  <NumInput
+                    value={data.bodySp}
+                    min={0}
+                    max={30}
+                    disabled={ro}
+                    onValue={(n) => edit("bodySp", n)}
+                  />
+                </Box>
+                <Box label="SP cabeça (máx.)">
+                  <NumInput
+                    value={data.headSpMax}
+                    min={0}
+                    max={30}
+                    disabled={ro}
+                    onValue={(n) => edit("headSpMax", n)}
+                  />
+                </Box>
+                <Box label="SP corpo (máx.)">
+                  <NumInput
+                    value={data.bodySpMax}
+                    min={0}
+                    max={30}
+                    disabled={ro}
+                    onValue={(n) => edit("bodySpMax", n)}
+                  />
+                </Box>
+                <Box label="EMP atual" readOnly>
+                  <input readOnly value={Math.floor(data.humanityCurrent / 10)} disabled />
+                </Box>
+              </div>
+              <div className="p-state">
+                <span className="t-label">Estado</span>
+                {wound === "mortal" ? (
+                  <Badge tone="danger" icon="alert">
+                    Mortalmente ferido
+                  </Badge>
+                ) : wound === "serious" ? (
+                  <Badge tone="turn" icon="alert">
+                    Gravemente ferido
+                  </Badge>
+                ) : (
+                  <Badge tone="ok">Em pé</Badge>
+                )}
+              </div>
+              <div className="p-track-wrap">
+                <span className="t-label">Trilha de HP</span>
+                <div className="p-track" aria-hidden="true">
+                  {Array.from({ length: Math.min(hpMax, 60) }, (_, n) => (
+                    <i
+                      key={n}
+                      className={`${n < data.hpCurrent ? "on" : ""} ${n < seriouslyWoundedAt(data) ? "serious" : ""}`}
+                    />
+                  ))}
+                </div>
+                <span className="details">
+                  zona de ferimento grave (até {seriouslyWoundedAt(data)})
+                </span>
+              </div>
+            </div>
+
+            <div className="p-col">
+              <h4 className="p-strip">Skills</h4>
+              <div className="p-skill-cols">
+                <div className="p-table">
+                  {skillHead}
+                  {data.skills.slice(0, half).map((skill, i) => skillRow(skill, i))}
+                </div>
+                <div className="p-table">
+                  {skillHead}
+                  {data.skills.slice(half).map((skill, i) => skillRow(skill, half + i))}
+                </div>
+              </div>
+              {!ro && (
+                <div className="p-add">
+                  <Button
+                    size="sm"
+                    icon="plus"
+                    onClick={() =>
+                      edit("skills", [
+                        ...data.skills,
+                        { name: "Nova skill", stat: "INT", level: 0 },
+                      ])
+                    }
+                  >
+                    Nova skill
+                  </Button>
+                  <Button size="sm" onClick={addDefaultSkills}>
+                    Acrescentar as skills do jogo
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <h4 className="p-strip">História e notas</h4>
+          <div className="p-grid story">
+            <Box label="Lifepath" area>
+              <textarea
+                rows={6}
+                maxLength={CHARACTER_LIMITS.textLong}
+                value={data.lifepath}
+                disabled={ro}
+                onChange={(e) => edit("lifepath", e.target.value)}
+              />
+            </Box>
+            <Box label="Notas" area>
+              <textarea
+                rows={6}
+                maxLength={CHARACTER_LIMITS.textLong}
+                value={data.notes}
+                disabled={ro}
+                onChange={(e) => edit("notes", e.target.value)}
+              />
+            </Box>
+          </div>
+        </div>
+      )}
+
+      {tab === "cyberware" && (
+        <div className="p-col sheet-tab" role="tabpanel" aria-label="Cyberware">
           <h4 className="p-strip">Cyberware</h4>
           <div className="p-table">
             <div className="p-row p-head cyber">
@@ -509,36 +587,10 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
             </div>
           )}
         </div>
+      )}
 
-        <div className="p-col">
-          <h4 className="p-strip">Skills</h4>
-          <div className="p-skill-cols">
-            <div className="p-table">
-              {skillHead}
-              {data.skills.slice(0, half).map((skill, i) => skillRow(skill, i))}
-            </div>
-            <div className="p-table">
-              {skillHead}
-              {data.skills.slice(half).map((skill, i) => skillRow(skill, half + i))}
-            </div>
-          </div>
-          {!ro && (
-            <div className="p-add">
-              <Button
-                size="sm"
-                icon="plus"
-                onClick={() =>
-                  edit("skills", [...data.skills, { name: "Nova skill", stat: "INT", level: 0 }])
-                }
-              >
-                Nova skill
-              </Button>
-              <Button size="sm" onClick={addDefaultSkills}>
-                Acrescentar as skills do jogo
-              </Button>
-            </div>
-          )}
-
+      {tab === "armas" && (
+        <div className="p-col sheet-tab" role="tabpanel" aria-label="Armas">
           <h4 className="p-strip">Armas</h4>
           <div className="p-table">
             <div className="p-row p-head weapons">
@@ -703,7 +755,11 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
               </Button>
             </div>
           )}
+        </div>
+      )}
 
+      {tab === "equipamento" && (
+        <div className="p-col sheet-tab" role="tabpanel" aria-label="Equipamento">
           <h4 className="p-strip">Equipamento</h4>
           <div className="p-table">
             <div className="p-row p-head gear">
@@ -786,29 +842,8 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
             </div>
           )}
         </div>
-      </div>
+      )}
 
-      <h4 className="p-strip">História e notas</h4>
-      <div className="p-grid story">
-        <Box label="Lifepath" area>
-          <textarea
-            rows={6}
-            maxLength={CHARACTER_LIMITS.textLong}
-            value={data.lifepath}
-            disabled={ro}
-            onChange={(e) => edit("lifepath", e.target.value)}
-          />
-        </Box>
-        <Box label="Notas" area>
-          <textarea
-            rows={6}
-            maxLength={CHARACTER_LIMITS.textLong}
-            value={data.notes}
-            disabled={ro}
-            onChange={(e) => edit("notes", e.target.value)}
-          />
-        </Box>
-      </div>
       {ro && (
         <p className="details p-foot">
           Somente leitura: outra pessoa edita ou é a ficha de outro jogador.

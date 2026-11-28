@@ -48,3 +48,13 @@ Aplicadas no código:
 - **Ícone e botão "Abrir em janela"**: usa o ícone `link` do sistema; falta um ícone de janela externa e o desenho do botão na barra da ficha.
 - **Janela da ficha** (popout): reaproveita a folha da ficha; falta a definição da barra superior da janela solta.
 - **Nome no token**: a legenda abaixo do token mostra só a primeira palavra do nome, inteira; falta o desenho para nomes longos (quebra de linha, largura máxima) e o comportamento com zoom afastado.
+
+## Pendências para o Claude Design (ficha em abas)
+
+A ficha agora tem quatro abas: **Ficha** (identidade, STATs, vitais e SP, skills, lifepath e notas), **Armas**, **Cyberware** e **Equipamento** (com os eurodólares). Usa o componente `Tabs` com `row`, o mesmo das abas do painel. O SP de cabeça e corpo ficou na aba Ficha, junto do HP, porque é número do personagem; só a lista de itens saiu.
+
+- **Prancha das abas da ficha** (PC e celular): o espaçamento e a posição da barra de abas (hoje logo abaixo da faixa "Ficha de personagem") não vêm de uma prancha.
+- **Ícones** de Armas, Cyberware e Equipamento: hoje usam `shield`, `signal` e `order` emprestados; faltam ícones próprios (arma, implante, mochila/caixa).
+- **Celular**: 4 abas em linha não cabem em 390 px; a barra rola na horizontal e "Equipamento" fica cortada. Falta definir se vira só ícone, abas mais curtas ou outra solução.
+- **Contador por aba** (número de armas, implantes e itens): o `Tabs` só tem contador de "novas"; faltam o estilo e o texto de acessibilidade para contagem.
+- **Resumo fixo de HP/SP** nas abas de itens: ao sair da aba Ficha o HP deixa de aparecer; falta o desenho de um resumo fixo.
