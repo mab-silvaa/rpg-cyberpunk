@@ -522,7 +522,7 @@ export function MapView({
     pointers.onCursor(sceneId, p.x, p.y);
     if (isGm) {
       // Prévia: o mestre vê onde está o próprio cursor quando os jogadores não o veem.
-      const hidden = (fog ? isFogged(fog, p.x, p.y) : false);
+      const hidden = fog ? isFogged(fog, p.x, p.y) : false;
       setSelfGhost(hidden ? p : null);
     }
   };
