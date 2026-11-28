@@ -1,16 +1,6 @@
 import { useRef, useState } from "react";
 import type Konva from "konva";
-import {
-  Circle,
-  Group,
-  Image as KonvaImage,
-  Label,
-  Line,
-  Rect,
-  RegularPolygon,
-  Tag,
-  Text,
-} from "react-konva";
+import { Circle, Group, Image as KonvaImage, Line, Rect, RegularPolygon, Text } from "react-konva";
 import {
   initials,
   snapToGrid,
@@ -328,15 +318,21 @@ function TokenLabels({
     const width = textWidth(text, size) + pad * 2;
     const height = size + pad * 2 + 2;
     return (
-      <Label
-        key={key}
+      <Group
+        key={`${key}:${text}`}
         x={-(width * px) / 2}
         y={above ? y - height * px : y}
         scaleX={px}
         scaleY={px}
         listening={false}
       >
-        <Tag fill="rgba(7,8,13,0.88)" stroke={above ? ACCENT : undefined} strokeWidth={1} />
+        <Rect
+          width={width}
+          height={height}
+          fill="rgba(7,8,13,0.88)"
+          stroke={above ? ACCENT : undefined}
+          strokeWidth={1}
+        />
         <Text
           text={text}
           textDecoration={defeated ? "line-through" : ""}
@@ -346,7 +342,7 @@ function TokenLabels({
           fill={defeated ? TEXT_DIM : TEXT}
           padding={pad}
         />
-      </Label>
+      </Group>
     );
   };
   return (

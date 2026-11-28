@@ -224,6 +224,21 @@ describe("quem vê o quê", () => {
     expect(masterGets.map(([t]) => t.name)).toEqual(["Aberto", "Segredo"]);
   });
 
+  it("renomear um token chega ao vivo com o nome novo para mestre e jogador", async () => {
+    const created = await createToken({ name: "Antigo" });
+    const player = await open(rita);
+    const master = await open(gm);
+    const playerGets = record(player.client, "token:upsert");
+    const masterGets = record(master.client, "token:upsert");
+    await api(server, "PATCH", `/api/tokens/${created.body.id}`, {
+      cookie: gm,
+      body: { name: "Novo Nome" },
+    });
+    await settle();
+    expect(playerGets.map(([t]) => t.name)).toEqual(["Novo Nome"]);
+    expect(masterGets.map(([t]) => t.name)).toEqual(["Novo Nome"]);
+  });
+
   it("revelar faz o token aparecer e esconder faz sumir para o jogador", async () => {
     const created = await createToken({ hidden: true });
     const player = await open(rita);
