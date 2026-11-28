@@ -1625,6 +1625,40 @@ code {
 .token-card .btn-wrap {
   padding-right: 6px;
 }
+.token-card.pop {
+  position: static;
+}
+.token-pop {
+  position: absolute;
+  z-index: 7;
+  width: 280px;
+}
+.token-card.pop .token-card-in .card-in {
+  padding: 12px 8px 14px 14px;
+}
+.token-photo {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 2px solid var(--bg);
+  background: var(--surface-3);
+}
+.token-photo.hex {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
+  border: 0;
+}
+.token-photo.defeated img {
+  filter: grayscale(1) opacity(0.5);
+}
+.token-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .m-vitals {
   flex: none;
   display: flex;

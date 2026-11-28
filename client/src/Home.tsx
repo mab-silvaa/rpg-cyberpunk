@@ -314,7 +314,21 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
         if (shown) void api.addFogShape(shown.id, shape).catch(() => undefined);
       }}
       selectedTokenId={selectedTokenId}
-      onSelectToken={user.isGm || narrow ? setSelectedTokenId : noSelect}
+      onSelectToken={setSelectedTokenId}
+      tokenPopover={
+        user.isGm || narrow
+          ? undefined
+          : (token) => (
+              <TokenCard
+                popover
+                token={token}
+                selfId={user.id}
+                myCharacter={myCharacter}
+                onOpenSheet={noSelect}
+                onClose={() => setSelectedTokenId(null)}
+              />
+            )
+      }
       onMoveToken={sendTokenMove}
       onRuler={outsideActive ? noRuler : sendRuler}
       onLeavePreview={() => setPreviewId(null)}
