@@ -252,6 +252,7 @@ export function Stepper({
   min,
   max,
   step = 1,
+  freeInput,
   onChange,
 }: {
   label: string;
@@ -259,6 +260,8 @@ export function Stepper({
   min?: number;
   max?: number;
   step?: number;
+  /** Aceita qualquer valor digitado (sem exigir múltiplos do passo); o passo só vale para os botões. */
+  freeInput?: boolean;
   onChange: (n: number) => void;
 }) {
   const clamp = (n: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n));
@@ -278,7 +281,7 @@ export function Stepper({
         value={value}
         min={min}
         max={max}
-        step={step}
+        step={freeInput ? "any" : step}
         onChange={(e) => onChange(Number(e.target.value))}
       />
       <button

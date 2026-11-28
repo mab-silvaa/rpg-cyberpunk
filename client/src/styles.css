@@ -1806,11 +1806,11 @@ code {
     border-color var(--motion),
     background var(--motion);
 }
-.drop.map {
+.drop.drop-map {
   width: 310px;
   height: 220px;
 }
-.drop.token {
+.drop.drop-token {
   width: 150px;
   height: 150px;
   gap: 8px;
@@ -1838,7 +1838,7 @@ code {
   font-size: 16px;
   color: var(--accent);
 }
-.drop.token .drop-title {
+.drop.drop-token .drop-title {
   font-size: 13px;
 }
 .drop-hint {
@@ -1934,7 +1934,7 @@ code {
   background: var(--surface-3);
   align-self: center;
 }
-.drop.map .drop-preview {
+.drop.drop-map .drop-preview {
   width: 100%;
   height: 90px;
 }
@@ -1956,7 +1956,7 @@ code {
   .only-mobile {
     display: inline;
   }
-  .drop.map {
+  .drop.drop-map {
     width: 100%;
   }
   .drop-cta {

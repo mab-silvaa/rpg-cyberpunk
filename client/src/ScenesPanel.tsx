@@ -108,6 +108,7 @@ function SceneForm({
             min={0.1}
             max={1000}
             step={0.5}
+            freeInput
             value={meters}
             onChange={(n) => setMeters(Math.round(n * 10) / 10)}
           />
