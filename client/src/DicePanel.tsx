@@ -122,7 +122,9 @@ function RollDie({ roll, phase, tone }: { roll: RollResult; phase: Phase; tone: 
         <span>{shown}</span>
       </div>
       {phase !== "rolling" && extra !== undefined && (
-        <div className={`roll-die extra-die ${phase} ${first?.kind === "dice" ? first.testEffect : ""}`}>
+        <div
+          className={`roll-die extra-die ${phase} ${first?.kind === "dice" ? first.testEffect : ""}`}
+        >
           <span>
             {first?.kind === "dice" && first.testEffect === "fumble" ? `−${extra}` : extra}
           </span>
