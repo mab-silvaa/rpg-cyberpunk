@@ -3263,7 +3263,7 @@ code {
   gap: 12px;
   height: 64px;
 }
-.die {
+.roll-die {
   --die: var(--line-control);
   position: relative;
   display: grid;
@@ -3282,7 +3282,7 @@ code {
   font: 700 28px var(--font-mono);
   color: var(--text);
 }
-.die::before {
+.roll-die::before {
   content: "";
   position: absolute;
   inset: 1px;
@@ -3296,43 +3296,43 @@ code {
     0 calc(100% - 10px)
   );
 }
-.die > span {
+.roll-die > span {
   position: relative;
 }
-.die.rolling {
+.roll-die.rolling {
   --die: var(--accent);
   animation: die-spin 0.45s linear infinite;
 }
-.die.rolling > span {
+.roll-die.rolling > span {
   filter: blur(1.2px);
   animation: die-counter 0.45s linear infinite;
 }
-.die.reveal,
-.die.done {
+.roll-die.reveal,
+.roll-die.done {
   animation: die-pop 0.25s ease-out;
 }
-.die.crit {
+.roll-die.crit {
   --die: var(--turn);
   color: var(--turn);
   box-shadow: 0 0 14px rgba(255, 198, 26, 0.6);
 }
-.die.fumble {
+.roll-die.fumble {
   --die: var(--danger);
   color: var(--danger);
   animation: die-shake 0.24s linear;
 }
-.die.secret {
+.roll-die.secret {
   --die: var(--gm);
   color: var(--gm);
 }
-.die.extra-die {
+.roll-die.extra-die {
   width: 44px;
   height: 44px;
   font-size: 22px;
   --die: var(--ok);
   animation: die-jump 0.3s ease-out;
 }
-.die.extra-die.fumble {
+.roll-die.extra-die.fumble {
   --die: var(--danger);
 }
 @keyframes die-spin {
@@ -3382,8 +3382,8 @@ code {
   color: var(--text-dim);
 }
 @media (prefers-reduced-motion: reduce) {
-  .die,
-  .die > span {
+  .roll-die,
+  .roll-die > span {
     animation: none !important;
   }
 }
