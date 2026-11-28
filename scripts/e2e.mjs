@@ -231,14 +231,19 @@ try {
   await player.mouse.down();
   await player.getByRole("group", { name: "Escolher o tipo de ping" }).waitFor();
   await player.mouse.move(cx, cy - 90);
+  if (shots) await player.screenshot({ path: path.join(shots, "e2e-roda-ping.png") });
   await player.mouse.up();
   await gm.locator(".ping .ptag").filter({ hasText: "Atenção" }).waitFor();
   await player.locator(".ping .ptag").filter({ hasText: "Atenção" }).waitFor();
+  if (shots) await gm.screenshot({ path: path.join(shots, "e2e-ping-mestre.png") });
 
   log("Jogador rola 2d6+3 pela tela e o mestre vê o resultado");
+  await gm.getByRole("tab", { name: "Histórico" }).click();
   await player.getByLabel("Expressão de dados").fill("2d6+3");
   await player.getByRole("button", { name: "Rolar", exact: true }).click();
-  await gm.getByRole("tab", { name: "Histórico" }).click();
+  // O cartão novo anima o dado no painel do mestre antes de mostrar o resultado.
+  await gm.locator(".roll .die").first().waitFor();
+  if (shots) await gm.screenshot({ path: path.join(shots, "e2e-dado-girando.png") });
   await gm.getByLabel("Histórico da mesa").getByText("Ana").first().waitFor();
   await player.getByRole("tab", { name: "Histórico" }).click();
   await player.getByLabel("Histórico da mesa").getByText("Ana").first().waitFor();
@@ -279,6 +284,7 @@ try {
     "armas ficam fora da aba principal da ficha",
   );
   await player.getByRole("tab", { name: "Armas" }).click();
+  if (shots) await player.screenshot({ path: path.join(shots, "e2e-ficha-armas.png") });
   await player.getByRole("button", { name: "Nova arma" }).click();
   await player.getByLabel("Skill da arma").selectOption({ index: 1 });
   await player.getByLabel("ROF").fill("2");

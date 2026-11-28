@@ -2263,7 +2263,11 @@ code {
 .filter-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+}
+.filter-row .segmented {
+  max-width: 100%;
 }
 .filter-row .grow {
   flex: 1;

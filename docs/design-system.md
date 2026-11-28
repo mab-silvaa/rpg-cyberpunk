@@ -41,33 +41,32 @@ Aplicadas no código:
 8. **Erro do histórico** ("Tentar de novo"): o histórico vem do socket, sem chamada que falhe.
 9. **Nomes antigos:** quem já tinha nome com 1 caractere ou mais de 24 não consegue entrar de novo com ele; é só escolher um novo.
 
-## Pendências para o Claude Design (histórico unificado, popout e nome no token)
+## Peças entregues pelo Design (pranchas 19 a 27)
 
-- **Cartão de acontecimento de combate** (dano, cura, derrotado, revivido, vez, início e fim do combate): hoje reaproveita `Card` + `Badge` no formato do cartão de rolagem. Falta um desenho próprio, mais enxuto.
-- **Histórico dentro da ficha** (bloco "Na mesa agora" abaixo da ficha do jogador): falta a prancha com o espaçamento, o título e quantos itens mostrar.
-- **Filtro "Combate"** no histórico (só acontecimentos, sem rolagens): não existe no design; os filtros seguem Todas/Minhas e Todas/Secretas.
-- **Ícone e botão "Abrir em janela"**: usa o ícone `link` do sistema; falta um ícone de janela externa e o desenho do botão na barra da ficha.
-- **Janela da ficha** (popout): reaproveita a folha da ficha; falta a definição da barra superior da janela solta.
-- **Nome no token**: a legenda abaixo do token mostra só a primeira palavra do nome, inteira; falta o desenho para nomes longos (quebra de linha, largura máxima) e o comportamento com zoom afastado.
+Aplicadas no código (um PR só reuniu estas peças e os PRs 16 a 20):
 
-## Pendências para o Claude Design (ficha em abas)
+- **Cursor de outro usuário (19):** `PointerLayer.tsx` (etiqueta chanfrada, ponteiro de 16 × 23, uma cor por jogador pela ordem de entrada, mestre magenta com escudo e losango, esmaece em 3 s e some em 6 s, etiqueta-seta na borda). O servidor (`pointers.ts`) repassa em tempo real por Socket.IO (`cursor:move`, `cursor:hide`). Privacidade: cursor de jogador chega a todos, até sobre a fog; o do mestre **não chega aos jogadores sobre a fog** nem fora da cena ativa. Opções "Ver cursores dos outros" e "Mostrar meu cursor aos outros" em "Opções do mapa" (menu do usuário; ícone de pino na barra do mestre), guardadas no aparelho (`pointers.ts`, `PointerOptions.tsx`).
+- **Pings com roda (20):** cinco tipos (atenção, ir para cá, alvo, perigo, dúvida) com animação própria de 3 s (mestre 5 s, magenta), roda radial (`PingWheel.tsx`, 320 px no PC e 260 px no celular). PC: segurar a tecla (padrão Z, configurável) com o mouse no mapa, mover na direção do item e soltar; ou o botão de ping da barra do mapa. Celular: tocar e segurar 450 ms (anel de 12 px de tolerância, vibração curta), roda 90 px acima do dedo. Espera de 2 s entre pings (o servidor confere), "sem sinal" sem conexão, um ping novo do mesmo jogador troca o anterior, ping fora da tela vira etiqueta-seta que centraliza ao clicar. O mestre silencia jogadores no menu da lista "Na mesa"; o silenciado só vê o próprio ping (o mestre também vê). O ping aparece sobre a fog e só vale na cena ativa; não carrega token nem rolagem, então nada oculto vaza.
+- **Animação de rolagem (23):** `RollCard` com dado de 56 px que gira por 1,2 s e só revela o resultado na revelação; crítico (âmbar, segundo dado), falha crítica (vermelho, treme) e secreta (magenta). Só a rolagem mais nova anima, e só em quem estava com o histórico aberto; as outras entram prontas.
+- **Histórico de combate (24):** `EventCard` achatado com faixa de cor, ícone, valor em mono, barra de HP antes e depois e hora relativa; filtro "Combate" (com divisória âmbar por rodada, em ordem do começo ao fim); bloco compacto "Histórico de combate" na ficha do jogador (no lugar de "Na mesa agora") com "Ver tudo".
+- **Ficha em abas (21):** ícones próprios (ficha, arma, chip, caixa), contador por aba, solução de celular (ícone em cima, contador vira bolinha), setas/Home/End trocam de aba, faixa fixa de HP, SP e Humanity nas abas de itens, cabeçalho de seção com botão "Novo" (`p-strip-row`).
+- **Janela solta (22):** ícone de janela externa, barra de 48 px com conexão e "Voltar à mesa" (`SheetWindow.tsx`), faixa vermelha sem conexão e aviso âmbar quando o navegador bloqueia o popup.
+- **Token: nome longo e zoom (25):** etiqueta curta (primeira palavra mais final curto como "A" ou "2", cortada em 16 letras), nome inteiro acima no hover e na seleção, etiqueta de 10 a 12 px, sem etiqueta abaixo de 50 % de zoom (exceto selecionado, vez e hover), token com mínimo de 15 px sem iniciais, token da vez por cima e selecionado logo abaixo, área de toque de 44 px.
+- **Catálogo de skills (26):** seletor pesquisável (busca sem acento, setas, Enter, Esc, descrição embaixo), balão de info com atraso de 400 ms no hover, foco e toque (`InfoTip.tsx`), selo "Personalizada" magenta com pincel e busca na gestão do catálogo.
+- **Cartão do token no PC (27):** popover de 300 px com ponta de 12 px, acima ou abaixo conforme couber, deslizando para dentro do mapa; foto de 96 px (hexágono para NPC); SP de personagem de jogador aparece para todos os jogadores (`sp` em `TokenView`, nunca de NPC); ações "Ver ficha" (cadeado se não for do jogador) e "Centralizar no mapa".
 
-A ficha agora tem quatro abas: **Ficha** (identidade, STATs, vitais e SP, skills, lifepath e notas), **Armas**, **Cyberware** e **Equipamento** (com os eurodólares). Usa o componente `Tabs` com `row`, o mesmo das abas do painel. O SP de cabeça e corpo ficou na aba Ficha, junto do HP, porque é número do personagem; só a lista de itens saiu.
+## O que ficou de fora ou difere das pranchas 19 a 27
 
-- **Prancha das abas da ficha** (PC e celular): o espaçamento e a posição da barra de abas (hoje logo abaixo da faixa "Ficha de personagem") não vêm de uma prancha.
-- **Ícones** de Armas, Cyberware e Equipamento: hoje usam `shield`, `signal` e `order` emprestados; faltam ícones próprios (arma, implante, mochila/caixa).
-- **Celular**: 4 abas em linha não cabem em 390 px; a barra rola na horizontal e "Equipamento" fica cortada. Falta definir se vira só ícone, abas mais curtas ou outra solução.
-- **Contador por aba** (número de armas, implantes e itens): o `Tabs` só tem contador de "novas"; faltam o estilo e o texto de acessibilidade para contagem.
-- **Resumo fixo de HP/SP** nas abas de itens: ao sair da aba Ficha o HP deixa de aparecer; falta o desenho de um resumo fixo.
-- **Cabeçalho de seção com ação** (botão "Novo ..." à direita do título, na mesma linha): o design não traz esse cabeçalho; foi montado com o `Button` `sm` dentro da faixa `p-strip` (classe `p-strip-row`). Falta confirmar altura, espaçamento e o que fazer no celular quando houver dois botões (Skills).
+1. **HP em número no cartão do token (27):** o design diz que o HP em número é só do dono e do mestre. O app segue a decisão anterior do Matheus (HP de personagem de jogador é público em números). Se quiser a regra do design, é mudar o `forUser` do servidor e o cartão.
+2. **Cursor:** não há o estado "sem sinal" (cinza, congela e some em 3 s); quem perde a conexão some na hora. Não existe a prévia do mestre a 55 % sobre a fog (o mestre não vê o próprio cursor).
+3. **Pings:** não há registro de cada ping no histórico do mestre (a prancha só sugere); o ícone do ping de "Atenção" e os demais saem de `icons.tsx`; a roda não tem o estado de foco do teclado nem a lista de teclas em conflito além das reservadas; o "Som dos pings" é um bipe curto simples (sem arquivo de áudio).
+4. **Rolagem:** a animação roda só no cartão do histórico (painel lateral); a barra de dados sobre o mapa continua mostrando a última rolagem sem animar. O aviso de cartão novo com bolinha na aba já existia.
+5. **Combate:** o servidor não registra quem causou o dano, a arma, os dados nem o SP absorvido, então o cartão mostra só "sofreu dano", valor e HP antes e depois; falta o selo "Desfeito pelo mestre" e o estado de erro do cartão. Os outros jogadores veem o dano de NPC como secreto (só mestre), como antes, e não a palavra "ficou ferido".
+6. **Ficha (21):** foi mantida a folha atual (faixa, abas, blocos) com as abas, os ícones, os contadores e a faixa de vida do design; não foi refeito o layout de "página do Notion" de 920 px com título grande, nem os estados de carregando e erro ao abrir, nem a lembrança da aba aberta entre aberturas, nem a aba apagada quando o recurso não existe.
+7. **Janela solta (22):** o menu "Abrir em janela" abre uma janela do navegador de 1100 × 900 (o design pede 520 px, mínimo 420); "Abrir aqui" no aviso de bloqueio é só continuar com a ficha aberta, e o botão da janela solta não vira ciano nem traz a janela para a frente.
+8. **Skills (26):** o seletor pesquisável só vale para escolher skill do catálogo; o campo "Skill da arma" continua uma lista simples. Não existe a folha de baixo no celular, o cadeado das skills do livro (o catálogo não distingue livro de personalizada), o selo "Removida", a duplicação, o resumo de importação com conflitos (a importação tem somar ou substituir) nem a gestão em tela cheia no celular. "Personalizada" marca a skill da ficha que não está no catálogo.
+9. **Token (25):** a lista de nomes ao passar o mouse sobre uma pilha de tokens muito juntos não existe (só a ordem das camadas).
+10. **Cartão do token (27):** falta o botão "Mais" (rolar iniciativa, esconder, remover), a nota do mestre em NPC (não existe campo de nota no token) e os estados de carregando e erro do cartão. O mestre continua sem popover.
+11. **Opções:** as opções de cursor e ping ficam num diálogo "Opções do mapa", e não numa aba de ajustes (o painel não tem essa aba); as chaves não valem se houver outro diálogo aberto.
 
-## Catálogo de skills (peças que faltam no design)
-
-O catálogo de skills foi montado só com peças que já existem (`Panel`, `Button`, `MoreMenu`, `TextField`, `SelectField`, `TextArea`, `Alert`, `Badge`, `IconButton`, linhas de lista). Para pedir ao Claude Design:
-
-1. **Seletor de skill com busca e descrição**: hoje é um `<select>` nativo com grupos e a descrição aparece num texto abaixo. Falta uma lista pesquisável, com a descrição ao lado ou num painel ao focar cada item.
-2. **Dica de descrição na linha da skill**: hoje o ícone de olho abre a descrição embaixo da linha. Falta um ícone de "info" e um balão (tooltip/popover) para o PC e o celular.
-3. **Selo "Personalizada"**: usei `Badge` neutro para skill que não está no catálogo; falta decidir o visual (e se o mestre vê um "converter para o catálogo").
-4. **Tela de gestão do catálogo**: hoje é lista + formulário embaixo, na aba "Skills" do painel do mestre (ícone `shield` provisório). Falta o design da aba (ícone, busca, filtro por grupo, ordenação) e da importação/exportação (arrastar o arquivo, resumo do que entrou).
-
-5. **Cartão do token no PC:** não há prancha própria. Falta o desenho do popover ancorado: seta/ponta apontando para o token, largura, posição acima/abaixo, foto maior, versão para token de NPC com foto, e se o SP de personagem de jogador deve aparecer para os outros.
+Itens das listas antigas (histórico unificado, popout, nome no token, ficha em abas, catálogo de skills, popover no PC) estão entregues pelo Design e foram aplicados acima.
