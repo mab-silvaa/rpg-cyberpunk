@@ -2505,17 +2505,18 @@ code {
   gap: 8px;
   flex-wrap: wrap;
 }
+/* Ficha em coluna única, em qualquer largura. */
 .p-cols {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  display: flex;
+  flex-direction: column;
 }
 .p-col {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.p-col + .p-col {
-  border-left: 1px solid var(--line);
+.p-cols > .p-col + .p-col {
+  border-top: 1px solid var(--line);
 }
 .p-state {
   display: flex;
@@ -2689,13 +2690,6 @@ code {
   flex-wrap: wrap;
   padding: 8px 16px;
 }
-.p-skill-cols {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.p-skill-cols > .p-table + .p-table {
-  border-left: 1px solid var(--line);
-}
 .p-skill {
   padding: 0 4px 0 12px;
   gap: 6px;
@@ -2736,12 +2730,6 @@ code {
   min-height: 100%;
 }
 @media (max-width: 960px) {
-  .p-cols {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .p-col + .p-col {
-    border-left: 0;
-  }
   .p-grid.id {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2750,12 +2738,6 @@ code {
   }
   .p-grid.story {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .p-skill-cols {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .p-skill-cols > .p-table + .p-table {
-    border-left: 0;
   }
 }
 @media (max-width: 700px) {
