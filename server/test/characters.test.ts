@@ -94,7 +94,7 @@ describe("validação da ficha", () => {
     }
   });
 
-  it("limita números, tira controles e descarta itens sem nome", () => {
+  it("limita números, tira controles e mantém itens de nome vazio", () => {
     const data = sanitizeCharacter({
       handle: "  Kira\u0000\u0007 ",
       rank: 99,
@@ -123,10 +123,12 @@ describe("validação da ficha", () => {
     expect(data.eddies).toBe(1);
     expect(data.skills).toEqual([
       { name: "Handgun", stat: "REF", level: 10 },
+      { name: "", stat: "REF", level: 1 },
       { name: "Falsa", stat: "INT", level: 2 },
     ]);
-    expect(data.weapons).toHaveLength(1);
+    expect(data.weapons).toHaveLength(2);
     expect(data.weapons[0]).toMatchObject({ rof: 10, ammo: 0 });
+    expect(data.weapons[1]).toMatchObject({ name: "", damage: "1d6" });
     expect(data.gear[0]).toMatchObject({ name: "Corda", qty: 1 });
     expect(data.notes).toBe("linha 1\nlinha 2");
   });

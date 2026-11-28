@@ -240,10 +240,13 @@ export function sanitizeCharacter(raw: unknown): CharacterData {
     rank: clampInt(r.rank, 0, 10),
     stats,
     skills: list(r.skills, CHARACTER_LIMITS.skills, (s) => {
+      // Nome vazio é permitido: o item só some pela lixeira.
       const name = clean(s.name, 40).trim();
-      return name
-        ? { name, stat: statKey(s.stat), level: clampInt(s.level, 0, CHARACTER_LIMITS.skillLevel) }
-        : null;
+      return {
+        name,
+        stat: statKey(s.stat),
+        level: clampInt(s.level, 0, CHARACTER_LIMITS.skillLevel),
+      };
     }),
     // Sem valor (ficha nova), começa cheio; com valor, nunca passa do máximo.
     hpCurrent: clampInt(r.hpCurrent, 0, maxHp({ stats }), maxHp({ stats })),
@@ -255,27 +258,23 @@ export function sanitizeCharacter(raw: unknown): CharacterData {
     bodySpMax: clampInt(r.bodySpMax, 0, 30),
     weapons: list(r.weapons, CHARACTER_LIMITS.weapons, (w) => {
       const name = clean(w.name, 40).trim();
-      return name
-        ? {
-            name,
-            skill: clean(w.skill, 40).trim(),
-            damage: clean(w.damage, 30).trim(),
-            rof: clampInt(w.rof, 0, 10),
-            ammo: clampInt(w.ammo, 0, 999),
-            ammoMax: clampInt(w.ammoMax, 0, 999),
-            notes: clean(w.notes, short),
-          }
-        : null;
+      return {
+        name,
+        skill: clean(w.skill, 40).trim(),
+        damage: clean(w.damage, 30).trim(),
+        rof: clampInt(w.rof, 0, 10),
+        ammo: clampInt(w.ammo, 0, 999),
+        ammoMax: clampInt(w.ammoMax, 0, 999),
+        notes: clean(w.notes, short),
+      };
     }),
     cyberware: list(r.cyberware, CHARACTER_LIMITS.cyberware, (c) => {
       const name = clean(c.name, 40).trim();
-      return name
-        ? { name, humanityLoss: clampInt(c.humanityLoss, 0, 99), notes: clean(c.notes, short) }
-        : null;
+      return { name, humanityLoss: clampInt(c.humanityLoss, 0, 99), notes: clean(c.notes, short) };
     }),
     gear: list(r.gear, CHARACTER_LIMITS.gear, (g) => {
       const name = clean(g.name, 40).trim();
-      return name ? { name, qty: clampInt(g.qty, 0, 9999, 1), notes: clean(g.notes, short) } : null;
+      return { name, qty: clampInt(g.qty, 0, 9999, 1), notes: clean(g.notes, short) };
     }),
     eddies: clampInt(r.eddies, 0, 99_999_999),
     lifepath: clean(r.lifepath, CHARACTER_LIMITS.textLong, true),
