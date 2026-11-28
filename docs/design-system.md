@@ -58,3 +58,4 @@ A ficha agora tem quatro abas: **Ficha** (identidade, STATs, vitais e SP, skills
 - **Celular**: 4 abas em linha não cabem em 390 px; a barra rola na horizontal e "Equipamento" fica cortada. Falta definir se vira só ícone, abas mais curtas ou outra solução.
 - **Contador por aba** (número de armas, implantes e itens): o `Tabs` só tem contador de "novas"; faltam o estilo e o texto de acessibilidade para contagem.
 - **Resumo fixo de HP/SP** nas abas de itens: ao sair da aba Ficha o HP deixa de aparecer; falta o desenho de um resumo fixo.
+- **Cabeçalho de seção com ação** (botão "Novo ..." à direita do título, na mesma linha): o design não traz esse cabeçalho; foi montado com o `Button` `sm` dentro da faixa `p-strip` (classe `p-strip-row`). Falta confirmar altura, espaçamento e o que fazer no celular quando houver dois botões (Skills).

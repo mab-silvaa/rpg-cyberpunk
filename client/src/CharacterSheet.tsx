@@ -449,7 +449,28 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
             </div>
 
             <div className="p-col">
-              <h4 className="p-strip">Skills</h4>
+              <div className="p-strip-row">
+                <h4 className="p-strip">Skills</h4>
+                {!ro && (
+                  <div className="p-strip-actions">
+                    <Button
+                      size="sm"
+                      icon="plus"
+                      onClick={() =>
+                        edit("skills", [
+                          ...data.skills,
+                          { name: "Nova skill", stat: "INT", level: 0 },
+                        ])
+                      }
+                    >
+                      Nova skill
+                    </Button>
+                    <Button size="sm" onClick={addDefaultSkills}>
+                      Acrescentar as skills do jogo
+                    </Button>
+                  </div>
+                )}
+              </div>
               <div className="p-skill-cols">
                 <div className="p-table">
                   {skillHead}
@@ -460,25 +481,6 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
                   {data.skills.slice(half).map((skill, i) => skillRow(skill, half + i))}
                 </div>
               </div>
-              {!ro && (
-                <div className="p-add">
-                  <Button
-                    size="sm"
-                    icon="plus"
-                    onClick={() =>
-                      edit("skills", [
-                        ...data.skills,
-                        { name: "Nova skill", stat: "INT", level: 0 },
-                      ])
-                    }
-                  >
-                    Nova skill
-                  </Button>
-                  <Button size="sm" onClick={addDefaultSkills}>
-                    Acrescentar as skills do jogo
-                  </Button>
-                </div>
-              )}
             </div>
           </div>
 
@@ -508,7 +510,25 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
 
       {tab === "cyberware" && (
         <div className="p-col sheet-tab" role="tabpanel" aria-label="Cyberware">
-          <h4 className="p-strip">Cyberware</h4>
+          <div className="p-strip-row">
+            <h4 className="p-strip">Cyberware</h4>
+            {!ro && (
+              <div className="p-strip-actions">
+                <Button
+                  size="sm"
+                  icon="plus"
+                  onClick={() =>
+                    edit("cyberware", [
+                      ...data.cyberware,
+                      { name: "Novo implante", humanityLoss: 0, notes: "" },
+                    ])
+                  }
+                >
+                  Novo implante
+                </Button>
+              </div>
+            )}
+          </div>
           <div className="p-table">
             <div className="p-row p-head cyber">
               <span className="grow">Implante</span>
@@ -570,28 +590,38 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
               <span className="p-actions" />
             </div>
           </div>
-          {!ro && (
-            <div className="p-add">
-              <Button
-                size="sm"
-                icon="plus"
-                onClick={() =>
-                  edit("cyberware", [
-                    ...data.cyberware,
-                    { name: "Novo implante", humanityLoss: 0, notes: "" },
-                  ])
-                }
-              >
-                Novo implante
-              </Button>
-            </div>
-          )}
         </div>
       )}
 
       {tab === "armas" && (
         <div className="p-col sheet-tab" role="tabpanel" aria-label="Armas">
-          <h4 className="p-strip">Armas</h4>
+          <div className="p-strip-row">
+            <h4 className="p-strip">Armas</h4>
+            {!ro && (
+              <div className="p-strip-actions">
+                <Button
+                  size="sm"
+                  icon="plus"
+                  onClick={() =>
+                    edit("weapons", [
+                      ...data.weapons,
+                      {
+                        name: "Nova arma",
+                        skill: "",
+                        damage: "",
+                        rof: 1,
+                        ammo: 0,
+                        ammoMax: 0,
+                        notes: "",
+                      },
+                    ])
+                  }
+                >
+                  Nova arma
+                </Button>
+              </div>
+            )}
+          </div>
           <div className="p-table">
             <div className="p-row p-head weapons">
               <span className="grow">Arma</span>
@@ -731,36 +761,27 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
               <div className="p-row blank" key={`b${n}`} aria-hidden="true" />
             ))}
           </div>
-          {!ro && (
-            <div className="p-add">
-              <Button
-                size="sm"
-                icon="plus"
-                onClick={() =>
-                  edit("weapons", [
-                    ...data.weapons,
-                    {
-                      name: "Nova arma",
-                      skill: "",
-                      damage: "",
-                      rof: 1,
-                      ammo: 0,
-                      ammoMax: 0,
-                      notes: "",
-                    },
-                  ])
-                }
-              >
-                Nova arma
-              </Button>
-            </div>
-          )}
         </div>
       )}
 
       {tab === "equipamento" && (
         <div className="p-col sheet-tab" role="tabpanel" aria-label="Equipamento">
-          <h4 className="p-strip">Equipamento</h4>
+          <div className="p-strip-row">
+            <h4 className="p-strip">Equipamento</h4>
+            {!ro && (
+              <div className="p-strip-actions">
+                <Button
+                  size="sm"
+                  icon="plus"
+                  onClick={() =>
+                    edit("gear", [...data.gear, { name: "Novo item", qty: 1, notes: "" }])
+                  }
+                >
+                  Novo item
+                </Button>
+              </div>
+            )}
+          </div>
           <div className="p-table">
             <div className="p-row p-head gear">
               <span className="grow">Item</span>
@@ -828,19 +849,6 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
               <span className="p-actions" />
             </div>
           </div>
-          {!ro && (
-            <div className="p-add">
-              <Button
-                size="sm"
-                icon="plus"
-                onClick={() =>
-                  edit("gear", [...data.gear, { name: "Novo item", qty: 1, notes: "" }])
-                }
-              >
-                Novo item
-              </Button>
-            </div>
-          )}
         </div>
       )}
 
