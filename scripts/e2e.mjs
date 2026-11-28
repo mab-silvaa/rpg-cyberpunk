@@ -242,7 +242,7 @@ try {
   await player.getByLabel("Expressão de dados").fill("2d6+3");
   await player.getByRole("button", { name: "Rolar", exact: true }).click();
   // O cartão novo anima o dado no painel do mestre antes de mostrar o resultado.
-  await gm.locator(".roll .die").first().waitFor();
+  await gm.locator(".roll .roll-die").first().waitFor();
   if (shots) await gm.screenshot({ path: path.join(shots, "e2e-dado-girando.png") });
   await gm.getByLabel("Histórico da mesa").getByText("Ana").first().waitFor();
   await player.getByRole("tab", { name: "Histórico" }).click();
