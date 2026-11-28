@@ -73,7 +73,18 @@ function InlineRename({ player, onDone }: { player: PresenceUser; onDone: () => 
 }
 
 /** Quem está na mesa. O mestre também renomeia e expulsa. */
-export function PlayersPanel({ self, players }: { self: User; players: PresenceUser[] }) {
+export function PlayersPanel({
+  self,
+  players,
+  mutedPings = [],
+  onMutePings,
+}: {
+  self: User;
+  players: PresenceUser[];
+  /** Jogadores com os pings silenciados (só o mestre vê). */
+  mutedPings?: number[];
+  onMutePings?: (userId: number, muted: boolean) => void;
+}) {
   const confirm = useConfirm();
   const [error, setError] = useState<string>();
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -113,6 +124,11 @@ export function PlayersPanel({ self, players }: { self: User; players: PresenceU
                     Mestre
                   </Badge>
                 )}
+                {self.isGm && mutedPings.includes(p.id) && (
+                  <Badge tone="muted" icon="eyeoff">
+                    Pings silenciados
+                  </Badge>
+                )}
                 <span className="sr-only">{p.online ? "online" : "offline"}</span>
               </span>
             )}
@@ -121,6 +137,21 @@ export function PlayersPanel({ self, players }: { self: User; players: PresenceU
                 label={`Mais ações de ${p.name}`}
                 items={[
                   { label: "Renomear", icon: "note", onSelect: () => setEditingId(p.id) },
+                  ...(onMutePings && !p.isGm && p.online
+                    ? [
+                        mutedPings.includes(p.id)
+                          ? {
+                              label: "Reativar pings",
+                              icon: "eye" as const,
+                              onSelect: () => onMutePings(p.id, false),
+                            }
+                          : {
+                              label: "Silenciar pings",
+                              icon: "eyeoff" as const,
+                              onSelect: () => onMutePings(p.id, true),
+                            },
+                      ]
+                    : []),
                   { label: "Expulsar", icon: "x", danger: true, onSelect: () => void kick(p) },
                 ]}
               />

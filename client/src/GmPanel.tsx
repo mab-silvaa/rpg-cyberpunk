@@ -9,7 +9,7 @@ import type {
   PresenceUser,
   RollReply,
   RollRequest,
-  RollResult,
+  HistoryItem,
   SceneSummary,
   SceneView,
   TokenView,
@@ -21,12 +21,14 @@ import { type Dice } from "./DicePanel";
 import { FogPanel } from "./FogPanel";
 import { InitiativeControls } from "./InitiativePanel";
 import { NotesPanel } from "./NotesPanel";
+import { SkillsPanel } from "./SkillsPanel";
 import { NpcPanel } from "./NpcPanel";
 import { PlayersPanel } from "./PlayersPanel";
 import { ScenesPanel } from "./ScenesPanel";
 import { TokensPanel } from "./TokensPanel";
 import { GmSheetsPanel, HistoryPanel, SheetOverlay } from "./Summary";
 import { Alert, Button, ErrorText, Panel, Tabs, type TabItem } from "./ui";
+import { openSheetWindow } from "./SheetWindow";
 import { useUnseen } from "./useUnseen";
 
 interface Props {
@@ -44,7 +46,7 @@ interface Props {
   onCharacterRemoved: (id: number) => void;
   onSaveCharacter: (id: number, patch: Partial<CharacterData>) => Promise<CharacterReply>;
   onRoll: (request: RollRequest) => Promise<RollReply>;
-  rolls: RollResult[];
+  history: HistoryItem[];
   dice: Dice;
   initiative: InitiativeView;
   selectedTokenId: number | null;
@@ -53,9 +55,11 @@ interface Props {
   onTokenRemove: (id: number) => void;
   tunnel: TunnelInfo | undefined;
   onCopyLink: () => void;
+  mutedPings: number[];
+  onMutePings: (userId: number, muted: boolean) => void;
 }
 
-type GmTab = "cena" | "tokens" | "combate" | "notas" | "mesa" | "fichas" | "historico";
+type GmTab = "cena" | "tokens" | "combate" | "notas" | "mesa" | "fichas" | "skills" | "historico";
 const TABS: TabItem<GmTab>[] = [
   { key: "cena", label: "Cena", icon: "map" },
   { key: "tokens", label: "Tokens", icon: "dice" },
@@ -63,6 +67,7 @@ const TABS: TabItem<GmTab>[] = [
   { key: "notas", label: "Notas", icon: "note" },
   { key: "mesa", label: "Mesa", icon: "users" },
   { key: "fichas", label: "Fichas", icon: "sheet" },
+  { key: "skills", label: "Skills", icon: "shield" },
   { key: "historico", label: "Histórico", icon: "clock" },
 ];
 
@@ -76,7 +81,7 @@ export function GmPanel(props: Props) {
   const [backup, setBackup] = useState<BackupStatus>();
   const [openSheetId, setOpenSheetId] = useState<number | null>(null);
   const [sheetsError, setSheetsError] = useState<string>();
-  const unseenRolls = useUnseen(props.rolls, tab === "historico");
+  const unseenRolls = useUnseen(props.history, tab === "historico");
   const openSheet = props.characters.find((c) => c.id === openSheetId);
 
   useEffect(() => {
@@ -156,7 +161,14 @@ export function GmPanel(props: Props) {
           <InitiativeControls initiative={props.initiative} sceneTokens={props.tokens} />
         )}
         {tab === "notas" && <NotesPanel />}
-        {tab === "mesa" && <PlayersPanel self={self} players={props.players} />}
+        {tab === "mesa" && (
+          <PlayersPanel
+            self={self}
+            players={props.players}
+            mutedPings={props.mutedPings}
+            onMutePings={props.onMutePings}
+          />
+        )}
         {tab === "fichas" && (
           <>
             <GmSheetsPanel
@@ -173,7 +185,8 @@ export function GmPanel(props: Props) {
             <ErrorText>{sheetsError}</ErrorText>
           </>
         )}
-        {tab === "historico" && <HistoryPanel rolls={props.rolls} selfId={self.id} isGm />}
+        {tab === "skills" && <SkillsPanel />}
+        {tab === "historico" && <HistoryPanel items={props.history} selfId={self.id} isGm />}
       </div>
       {openSheet && (
         <SheetOverlay
@@ -189,6 +202,11 @@ export function GmPanel(props: Props) {
           onSave={props.onSaveCharacter}
           onRoll={props.onRoll}
           onClose={() => setOpenSheetId(null)}
+          onPopout={() => {
+            const opened = openSheetWindow(openSheet.id);
+            if (opened) setOpenSheetId(null);
+            return opened;
+          }}
         />
       )}
     </>

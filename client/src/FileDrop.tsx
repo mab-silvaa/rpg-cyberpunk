@@ -107,7 +107,7 @@ export function FileDrop({
     if (file && !disabled) start(file);
   }
 
-  const cls = `drop ${kind}`;
+  const cls = `drop drop-${kind}`;
   const hidden = (
     <input
       ref={input}

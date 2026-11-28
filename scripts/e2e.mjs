@@ -201,13 +201,52 @@ try {
   check(shown.snapshot.tokens.length === 2, "inimigo voltou a aparecer");
   shown.socket.close();
 
+  log("Jogador clica no token de um NPC e vê o cartão ancorado, sem ficha nem HP");
+  const mapBox = await player.locator(".map").boundingBox();
+  // O mapa de teste (800x600) abre ajustado e centralizado, com zoom máximo de 1,5.
+  const fit = Math.min(1.5, mapBox.width / 800, mapBox.height / 600);
+  await player.mouse.click(
+    mapBox.x + (mapBox.width - 800 * fit) / 2 + boss.x * fit,
+    mapBox.y + (mapBox.height - 600 * fit) / 2 + boss.y * fit,
+  );
+  const popover = player.locator(".token-pop");
+  await popover.waitFor();
+  const popText = await popover.innerText();
+  check(popText.toLowerCase().includes("chefe"), `cartão mostra o nome (mostrou: ${popText})`);
+  check(!/\d+\s*\/\s*\d+/.test(popText), "cartão do NPC não vaza números de HP");
+  if (shots) await player.screenshot({ path: path.join(shots, "e2e-cartao-token.png") });
+  await player.keyboard.press("Escape");
+  await popover.waitFor({ state: "detached" });
+
+  log("Cursor do jogador aparece para o mestre e o ping aparece para os dois");
+  const cx = mapBox.x + mapBox.width / 2;
+  const cy = mapBox.y + mapBox.height / 2;
+  await player.mouse.move(cx - 60, cy - 40);
+  await player.mouse.move(cx - 20, cy);
+  await gm.locator(".cursor .ptag").first().waitFor();
+  check((await player.locator(".cursor").count()) === 0, "o jogador não vê o próprio cursor");
+  // Botão Ping da barra: clicar no mapa abre a roda, mover para cima (Atenção) e soltar envia.
+  await player.getByRole("button", { name: /Ping/ }).click();
+  await player.mouse.move(cx, cy);
+  await player.mouse.down();
+  await player.getByRole("group", { name: "Escolher o tipo de ping" }).waitFor();
+  await player.mouse.move(cx, cy - 90);
+  if (shots) await player.screenshot({ path: path.join(shots, "e2e-roda-ping.png") });
+  await player.mouse.up();
+  await gm.locator(".ping .ptag").filter({ hasText: "Atenção" }).waitFor();
+  await player.locator(".ping .ptag").filter({ hasText: "Atenção" }).waitFor();
+  if (shots) await gm.screenshot({ path: path.join(shots, "e2e-ping-mestre.png") });
+
   log("Jogador rola 2d6+3 pela tela e o mestre vê o resultado");
+  await gm.getByRole("tab", { name: "Histórico" }).click();
   await player.getByLabel("Expressão de dados").fill("2d6+3");
   await player.getByRole("button", { name: "Rolar", exact: true }).click();
-  await gm.getByRole("tab", { name: "Histórico" }).click();
-  await gm.getByLabel("Histórico de rolagens").getByText("Ana").first().waitFor();
+  // O cartão novo anima o dado no painel do mestre antes de mostrar o resultado.
+  await gm.locator(".roll .die").first().waitFor();
+  if (shots) await gm.screenshot({ path: path.join(shots, "e2e-dado-girando.png") });
+  await gm.getByLabel("Histórico da mesa").getByText("Ana").first().waitFor();
   await player.getByRole("tab", { name: "Histórico" }).click();
-  await player.getByLabel("Histórico de rolagens").getByText("Ana").first().waitFor();
+  await player.getByLabel("Histórico da mesa").getByText("Ana").first().waitFor();
 
   log("Rolagem secreta do mestre não aparece para o jogador");
   await gm.getByLabel("Expressão de dados").fill("1d20");
@@ -216,17 +255,36 @@ try {
   await sleep(400);
   check((await player.locator(".roll.secret").count()) === 0, "jogador não viu rolagem secreta");
 
-  log("Jogador cria a ficha, edita o handle e o mestre vê a ficha");
+  log("Jogador cria a ficha, edita o nome e o mestre vê a ficha");
   await player.getByRole("tab", { name: "Ficha" }).click();
   await player.getByRole("button", { name: "Criar ficha" }).click();
   await player.getByRole("button", { name: "Abrir ficha" }).click();
-  await player.getByLabel("Handle").fill("Zeta");
+  await player.getByRole("textbox", { name: "Nome", exact: true }).fill("Zeta");
   await player.getByText(/salvo/i).first().waitFor();
   await gm.getByRole("tab", { name: "Fichas" }).click();
   await gm.getByRole("button", { name: "Zeta", exact: true }).waitFor();
 
   log("Ficha: arma com skill escolhida na lista, ROF e notas ficam salvos");
-  await player.getByRole("button", { name: "Acrescentar as skills do jogo" }).click();
+  // O catálogo nasce vazio: o mestre acrescenta as skills do jogo e o jogador escolhe uma.
+  await api(gm, "POST", "/api/skills/import-defaults");
+  await api(
+    gm,
+    "PATCH",
+    `/api/skills/${(await api(gm, "GET", "/api/skills")).find((x) => x.name === "Handgun").id}`,
+    {
+      description: "Tiros com pistola.",
+    },
+  );
+  await player.getByRole("combobox", { name: "Escolher uma skill do catálogo" }).fill("handg");
+  await player.getByRole("option", { name: /Handgun/ }).click();
+  await player.getByText("Tiros com pistola.").first().waitFor();
+  await player.getByRole("button", { name: "Adicionar skill" }).click();
+  check(
+    (await player.getByRole("button", { name: "Nova arma" }).count()) === 0,
+    "armas ficam fora da aba principal da ficha",
+  );
+  await player.getByRole("tab", { name: "Armas" }).click();
+  if (shots) await player.screenshot({ path: path.join(shots, "e2e-ficha-armas.png") });
   await player.getByRole("button", { name: "Nova arma" }).click();
   await player.getByLabel("Skill da arma").selectOption({ index: 1 });
   await player.getByLabel("ROF").fill("2");
@@ -241,6 +299,18 @@ try {
       .find((w) => w.notes === "Silenciador" && w.rof === 2);
   }
   check(weapon && weapon.rof === 2 && weapon.skill !== "", "arma salva com skill, ROF e notas");
+
+  log("Mestre cria uma skill no catálogo pela tela");
+  await gm.getByRole("tab", { name: "Skills" }).click();
+  await gm.getByRole("button", { name: "Nova skill" }).click();
+  await gm.getByLabel("Nome da skill").fill("Hackear drones");
+  await gm.getByLabel("O que a skill faz").fill("Invadir drones de segurança.");
+  await gm.getByRole("button", { name: "Criar skill" }).click();
+  await gm.getByText("Skill salva").waitFor();
+  await player.getByRole("tab", { name: "Ficha" }).last().click();
+  await player.getByRole("combobox", { name: "Escolher uma skill do catálogo" }).fill("hackear");
+  await player.getByRole("option", { name: /Hackear drones/ }).hover();
+  await player.getByText("Invadir drones de segurança.").first().waitFor();
 
   log("Filtros em grupo: o mestre troca o filtro das fichas");
   await gm.getByRole("tab", { name: "Fichas" }).click();

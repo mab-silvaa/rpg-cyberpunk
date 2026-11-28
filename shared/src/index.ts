@@ -2,7 +2,9 @@ import type { FogShape, FogState } from "./fog.js";
 import type { CharacterData, CharacterView } from "./character.js";
 import type { InitiativeView } from "./initiative.js";
 import type { RollReply, RollRequest, RollResult } from "./dice.js";
+import type { CombatEvent } from "./events.js";
 import type { TokenMove, TokenView } from "./tokens.js";
+import type { CursorPoint, PingEvent, PingReply, PingRequest } from "./pointers.js";
 
 export const APP_NAME = "Salandra Cyberpunk";
 
@@ -114,6 +116,8 @@ export interface StateSnapshot {
   fogs: FogState[];
   /** Histórico recente de rolagens; as secretas só vêm para o mestre. */
   rolls: RollResult[];
+  /** Histórico recente de combate (HP, derrotado, turnos); os secretos só vêm para o mestre. */
+  events: CombatEvent[];
   /** Mestre: todas as fichas. Jogador: as próprias. */
   characters: CharacterView[];
   initiative: InitiativeView;
@@ -126,6 +130,14 @@ export interface ClientToServerEvents {
   "ruler:update": (line: RulerLine | null) => void;
   /** Arrasto de token. O servidor confere dono e papel; se recusar, devolve o token como está. */
   "token:move": (move: TokenMove) => void;
+  /** Posição do mouse no mapa (só PC). */
+  "cursor:move": (sceneId: number, x: number, y: number) => void;
+  /** O mouse saiu do mapa ou o cursor foi desligado. */
+  "cursor:hide": () => void;
+  /** Ping no mapa. */
+  "ping:send": (request: PingRequest, ack: (reply: PingReply) => void) => void;
+  /** Só o mestre: silencia ou reativa os pings de um jogador. */
+  "ping:mute": (userId: number, muted: boolean) => void;
   /** Rola dados no servidor; a resposta traz o resultado ou o erro. */
   "dice:roll": (request: RollRequest, ack: (reply: RollReply) => void) => void;
   /** Salva campos da ficha (autosave). O dono ou o mestre; a resposta traz a ficha como ficou. */
@@ -149,6 +161,14 @@ export interface ServerToClientEvents {
   /** Token novo ou alterado. */
   "token:upsert": (token: TokenView) => void;
   "token:remove": (id: number) => void;
+  /** Cursor de outro usuário. */
+  "cursor:move": (cursor: CursorPoint) => void;
+  /** O cursor de alguém sumiu (saiu do mapa, desligou, desconectou). */
+  "cursor:gone": (userId: number) => void;
+  /** Ping de alguém. */
+  "ping:show": (ping: PingEvent) => void;
+  /** Só o mestre: quem está silenciado. */
+  "ping:muted": (userIds: number[]) => void;
   /** Outro usuário está arrastando (ou soltou) um token. */
   "token:move": (id: number, x: number, y: number) => void;
   /** Troca a lista inteira de tokens (cena mudou, por exemplo). */
@@ -159,11 +179,15 @@ export interface ServerToClientEvents {
   "fog:add": (sceneId: number, shape: FogShape) => void;
   /** Rolagem nova (as secretas só chegam ao mestre). */
   "dice:result": (roll: RollResult) => void;
+  /** Acontecimento novo de combate (os secretos só chegam ao mestre). */
+  "log:event": (event: CombatEvent) => void;
   /** Ficha nova ou alterada (só para o mestre e o dono). */
   "character:update": (character: CharacterView) => void;
   "character:remove": (id: number) => void;
   /** Iniciativa inteira (o mestre recebe os valores e as entradas ocultas; jogadores, só a ordem). */
   "initiative:set": (initiative: InitiativeView) => void;
+  /** O catálogo de skills mudou: buscar a lista de novo. */
+  "skills:changed": () => void;
 }
 
 export type CharacterReply = { ok: true; character: CharacterView } | { ok: false; error: string };
@@ -185,7 +209,10 @@ export * from "./measure.js";
 export * from "./tokens.js";
 export * from "./fog.js";
 export * from "./dice.js";
+export * from "./events.js";
 export * from "./character.js";
 export * from "./initiative.js";
 export * from "./notes.js";
 export * from "./markdown.js";
+export * from "./skills.js";
+export * from "./pointers.js";

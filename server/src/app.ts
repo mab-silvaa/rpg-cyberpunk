@@ -1,3 +1,4 @@
+import { Pointers } from "./pointers.js";
 import { lastBackupAt } from "./backup.js";
 import fs from "node:fs";
 import http from "node:http";
@@ -7,6 +8,7 @@ import { Server, type Socket } from "socket.io";
 import type Database from "better-sqlite3";
 import type {
   ApiError,
+  CombatEventInput,
   ClientToServerEvents,
   HealthResponse,
   LoginRequest,
@@ -17,7 +19,14 @@ import type {
   TunnelInfo,
   User,
 } from "@vtt/shared";
-import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from "@vtt/shared";
+import {
+  CHARACTER_NAME_FALLBACK,
+  maxHp,
+  NAME_MAX_LENGTH,
+  NAME_MIN_LENGTH,
+  type CharacterView,
+  type TokenView,
+} from "@vtt/shared";
 import type { Config } from "./config.js";
 import {
   createSessionToken,
@@ -40,7 +49,9 @@ import {
 } from "./characters.js";
 import { Initiative, registerInitiativeRoutes } from "./initiative.js";
 import { Notes, registerNoteRoutes } from "./notes.js";
+import { SkillCatalog, registerSkillRoutes } from "./skills.js";
 import { registerDiceSocket, Rolls } from "./dice.js";
+import { CombatLog } from "./events.js";
 import { Fog, registerFogRoutes } from "./fog.js";
 import { registerTokenRoutes, registerTokenSocket, TokenHub, Tokens } from "./tokens.js";
 
@@ -76,7 +87,9 @@ export function createApp(config: Config, db: Database.Database): AppContext {
   const smallJson = express.json({ limit: "10kb" });
   const bigJson = express.json({ limit: "200kb" });
   app.use((req, res, next) =>
-    (req.path.startsWith("/api/notes") || req.path.startsWith("/api/characters")
+    (req.path.startsWith("/api/notes") ||
+      req.path.startsWith("/api/characters") ||
+      req.path.startsWith("/api/skills")
       ? bigJson
       : smallJson)(req, res, next),
   );
@@ -113,15 +126,22 @@ export function createApp(config: Config, db: Database.Database): AppContext {
   const scenes = new Scenes(db, images);
   const fog = new Fog(db);
   const rolls = new Rolls(db);
+  const combatLog = new CombatLog(db);
   const initiative = new Initiative(db, (tokenId) => tokens.byId(tokenId)?.defeated ?? false);
   const notes = new Notes(db);
-  const characters = new Characters(db, users);
+  const skillCatalog = new SkillCatalog(db);
+  const characters = new Characters(db, users, skillCatalog);
   const tokens = new Tokens(db, images, scenes, users, fog);
   // Uploads que o mestre enviou e nunca usou numa cena não ficam para sempre.
   images.sweepOrphans(24 * 60 * 60 * 1000);
 
   const httpServer = http.createServer(app);
   const io: VttServer = new Server(httpServer);
+  const pointers = new Pointers({
+    io,
+    activeSceneId: () => scenes.active()?.id ?? null,
+    fogOf: (sceneId) => fog.state(sceneId),
+  });
   const tokenHub = new TokenHub(io, tokens, () => broadcastInitiative());
   const characterHub = new CharacterHub(io);
   // Mudou a ficha: os tokens ligados a ela mostram o HP novo.
@@ -131,6 +151,45 @@ export function createApp(config: Config, db: Database.Database): AppContext {
       if (token) tokenHub.upsert(token);
     }
   };
+  // Histórico de combate: grava e entrega em tempo real (secretos só ao mestre).
+  const logEvent = (input: CombatEventInput): void => {
+    const event = combatLog.add(input);
+    if (event.secret) io.to("gm").emit("log:event", event);
+    else io.emit("log:event", event);
+  };
+  const logHpChange = (before: CharacterView, after: CharacterView): void => {
+    const from = before.data.hpCurrent;
+    const to = after.data.hpCurrent;
+    if (from === to) return;
+    logEvent({
+      kind: "hp",
+      actor: after.data.handle || CHARACTER_NAME_FALLBACK,
+      userId: after.ownerId,
+      from,
+      to,
+      max: maxHp(after.data),
+      round: null,
+      // Vida de NPC é segredo do mestre; só a de personagem de jogador é pública.
+      secret: after.ownerId === null,
+    });
+    // Hostil que chega a zero de HP cai sozinho.
+    if (from > 0 && to <= 0) {
+      for (const token of tokens.byCharacter(after.id)) {
+        if (token.defeated) logDefeat(token);
+      }
+    }
+  };
+  const logDefeat = (token: TokenView): void =>
+    logEvent({
+      kind: token.defeated ? "defeated" : "revived",
+      actor: token.name,
+      userId: token.ownerId,
+      from: null,
+      to: null,
+      max: null,
+      round: null,
+      secret: token.hidden,
+    });
   const broadcastPresence = (): void => {
     io.emit("presence:update", presenceList());
   };
@@ -262,7 +321,7 @@ export function createApp(config: Config, db: Database.Database): AppContext {
       tokenHub.resync();
     },
   });
-  registerTokenRoutes({ app, tokens, hub: tokenHub, requireGm });
+  registerTokenRoutes({ app, tokens, hub: tokenHub, requireGm, onDefeatedChange: logDefeat });
   registerCharacterRoutes({
     app,
     characters,
@@ -273,6 +332,13 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     tokenIdsOf: (id) => tokens.byCharacter(id).map((t) => t.id),
   });
   registerNoteRoutes({ app, notes, requireGm });
+  registerSkillRoutes({
+    app,
+    catalog: skillCatalog,
+    requireUser,
+    requireGm,
+    onChanged: () => io.emit("skills:changed"),
+  });
   const broadcastInitiative = (): void => {
     io.to("gm").emit("initiative:set", initiative.view(true));
     io.to("players").emit("initiative:set", initiative.view(false));
@@ -304,6 +370,26 @@ export function createApp(config: Config, db: Database.Database): AppContext {
       return reply.roll.total;
     },
     onChange: broadcastInitiative,
+    onEvent: (kind) => {
+      const view = initiative.view(true);
+      const active = view.entries.find((e) => e.id === view.activeId);
+      const base = { userId: null, from: null, to: null, max: null } as const;
+      if (kind === "end") {
+        logEvent({ ...base, kind: "combat-end", actor: null, round: null, secret: false });
+      } else if (kind === "start") {
+        logEvent({ ...base, kind: "combat-start", actor: null, round: view.round, secret: false });
+      }
+      if (kind !== "end" && active) {
+        // Entrada oculta: os jogadores nem sabem quem é, então o aviso é só do mestre.
+        logEvent({
+          ...base,
+          kind: "turn",
+          actor: active.name,
+          round: view.round,
+          secret: active.hidden,
+        });
+      }
+    },
   });
   registerFogRoutes({
     app,
@@ -349,14 +435,17 @@ export function createApp(config: Config, db: Database.Database): AppContext {
         tokenHub.attach(socket),
         user.isGm ? fog.all() : activeFog ? [activeFog] : [],
         rolls.recent(user.isGm),
+        combatLog.recent(user.isGm),
         characters.forUser(user),
         initiative.view(user.isGm),
       ),
     );
     registerMapSocket(socket, rulers);
+    pointers.register(socket);
+    if (user.isGm) socket.emit("ping:muted", pointers.mutedIds());
     registerTokenSocket(socket, tokens, tokenHub);
     registerDiceSocket(socket, io, rolls);
-    registerCharacterSocket(socket, characters, characterHub, onCharacterChanged);
+    registerCharacterSocket(socket, characters, characterHub, onCharacterChanged, logHpChange);
     broadcastPresence();
 
     socket.on("echo:ping", (message, ack) => {

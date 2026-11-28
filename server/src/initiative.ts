@@ -250,8 +250,10 @@ export function registerInitiativeRoutes(deps: {
   /** Rola 1d10 + REF para a entrada (quando há ficha ligada) e devolve o total, ou null. */
   rollFor: (entry: InitiativeEntry) => number | null;
   onChange: () => void;
+  /** Combate começou, a vez passou ou o combate terminou (para o histórico). */
+  onEvent?: (kind: "start" | "next" | "end") => void;
 }): void {
-  const { app, initiative, requireGm, tokensById, rollFor, onChange } = deps;
+  const { app, initiative, requireGm, tokensById, rollFor, onChange, onEvent } = deps;
   const done = (res: Response, status = 200): void => {
     onChange();
     res.status(status).json(initiative.view(true));
@@ -312,6 +314,7 @@ export function registerInitiativeRoutes(deps: {
   app.post("/api/initiative/start", requireGm, (_req, res) => {
     if (initiative.start() === "empty") return fail(res, 409, "Acrescente alguém à iniciativa");
     done(res);
+    onEvent?.("start");
   });
 
   app.post("/api/initiative/next", requireGm, (_req, res) => {
@@ -319,11 +322,13 @@ export function registerInitiativeRoutes(deps: {
     if (result === "not-started") return fail(res, 409, "O combate ainda não começou");
     if (result === "empty") return fail(res, 409, "A iniciativa está vazia");
     done(res);
+    onEvent?.("next");
   });
 
   app.post("/api/initiative/end", requireGm, (_req, res) => {
     initiative.end();
     done(res);
+    onEvent?.("end");
   });
 
   app.post("/api/initiative/clear", requireGm, (_req, res) => {

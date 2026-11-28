@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   DICE_MAX_EXPRESSION_LENGTH,
   type RollReply,
@@ -99,16 +99,70 @@ function RollBadges({ roll }: { roll: RollResult }) {
   );
 }
 
-/** Cada rolagem é um cartão; o total é o protagonista, colorido pelo resultado. */
-export function RollCard({ roll }: { roll: RollResult }) {
-  const { tone } = rollInfo(roll);
+type Phase = "rolling" | "reveal" | "done";
+const REVEAL_MS = 950;
+const LAND_MS = 1200;
+
+/** Dado de 56 px do cartão: gira com números aleatórios e revela o valor real (prancha 23). */
+function RollDie({ roll, phase, tone }: { roll: RollResult; phase: Phase; tone: string }) {
+  const first = roll.terms.find((t) => t.kind === "dice");
+  const sides = first?.kind === "dice" ? first.sides : 10;
+  const [face, setFace] = useState(() => 1 + Math.floor(Math.random() * sides));
+  useEffect(() => {
+    if (phase !== "rolling") return;
+    const timer = setInterval(() => setFace(1 + Math.floor(Math.random() * sides)), 90);
+    return () => clearInterval(timer);
+  }, [phase, sides]);
+  const real = first?.kind === "dice" ? first.rolls[0] : undefined;
+  const extra = first?.kind === "dice" && first.test ? first.rolls[1] : undefined;
+  const shown = phase === "rolling" ? face : (real ?? face);
+  return (
+    <div className="roll-dice" aria-hidden="true">
+      <div className={`die ${phase} ${phase === "rolling" ? "" : tone}`}>
+        <span>{shown}</span>
+      </div>
+      {phase !== "rolling" && extra !== undefined && (
+        <div className={`die extra-die ${phase} ${first?.kind === "dice" ? first.testEffect : ""}`}>
+          <span>
+            {first?.kind === "dice" && first.testEffect === "fumble" ? `−${extra}` : extra}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Cada rolagem é um cartão; o total é o protagonista, colorido pelo resultado. Com `animate` o
+ * cartão novo gira o dado por 1,2 s e só mostra o resultado na revelação (prancha 23).
+ */
+export function RollCard({ roll, animate = false }: { roll: RollResult; animate?: boolean }) {
+  const { tone, testEffect } = rollInfo(roll);
+  const [phase, setPhase] = useState<Phase>(() =>
+    animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "rolling" : "done",
+  );
+  useEffect(() => {
+    if (phase === "done") return;
+    const reveal = setTimeout(() => setPhase("reveal"), REVEAL_MS);
+    const land = setTimeout(() => setPhase("done"), LAND_MS);
+    return () => {
+      clearTimeout(reveal);
+      clearTimeout(land);
+    };
+    // O relógio roda uma vez por cartão; trocar de fase não o reinicia.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const live = animate ? phase : "done";
+  const hidden = live === "rolling";
   const cardTone = roll.secret
     ? "gm"
-    : tone === "crit"
-      ? "turn"
-      : tone === "fumble"
-        ? "danger"
-        : undefined;
+    : hidden
+      ? undefined
+      : tone === "crit"
+        ? "turn"
+        : tone === "fumble"
+          ? "danger"
+          : undefined;
   return (
     <li className={roll.secret ? "roll secret" : "roll"}>
       <Card tone={cardTone}>
@@ -116,20 +170,41 @@ export function RollCard({ roll }: { roll: RollResult }) {
           <div className="roll-head">
             <span className="t-label">{roll.userName}</span>
             <span style={{ flex: 1 }} />
-            <RollBadges roll={roll} />
+            {!hidden && <RollBadges roll={roll} />}
+            {hidden && roll.secret && (
+              <Badge tone="gm" icon="eyeoff">
+                Secreta
+              </Badge>
+            )}
           </div>
           <div className="roll-expr">
             {roll.label ? `${roll.label} · ` : ""}
             {roll.expression}
           </div>
-          <div className="roll-parts">
-            {roll.terms.map((t, i) => (
-              <TermDetail key={i} term={t} />
-            ))}
-          </div>
-          <div className={`total ${tone}`} aria-label={`Total ${roll.total}`}>
-            = {roll.total}
-          </div>
+          {live !== "done" && <RollDie roll={roll} phase={live} tone={tone} />}
+          {hidden ? (
+            <>
+              <div className="roll-parts">rolando…</div>
+              <div className="total muted" aria-live="polite">
+                …
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="roll-parts">
+                {roll.terms.map((t, i) => (
+                  <TermDetail key={i} term={t} />
+                ))}
+              </div>
+              <div
+                className={`total ${tone}`}
+                aria-label={`Total ${roll.total}`}
+                data-fumble={testEffect === "fumble" || undefined}
+              >
+                = {roll.total}
+              </div>
+            </>
+          )}
         </div>
       </Card>
     </li>

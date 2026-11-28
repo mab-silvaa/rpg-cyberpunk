@@ -16,7 +16,7 @@ Leva uns 15 minutos. Faça com 1 ou 2 amigos de verdade, no Discord, usando o li
 4. Mestre: ligue o fog, cubra tudo, revele uma área com o pincel. Pergunte se o inimigo escondido sumiu para os jogadores.
 5. Régua: um jogador mede; todos veem a linha.
 6. Dados: um jogador rola `1d10!`, o mestre faz uma rolagem secreta (ninguém mais pode ver).
-7. Cada jogador cria a ficha, preenche e recarrega a página: tudo continua lá.
+7. Cada jogador cria a ficha, preenche (inclusive as abas Armas, Cyberware e Equipamento) e recarrega a página: tudo continua lá.
 8. Iniciativa: o mestre monta a ordem; os jogadores só veem a ordem, sem os escondidos.
 9. Celular: um jogador entra pelo celular. Deve conseguir ver tudo, rolar dados e ler a ficha, mas não arrastar tokens.
 10. Derrube a internet de um jogador por alguns segundos: aparece "Conexão perdida" e o mapa volta ao normal sozinho.

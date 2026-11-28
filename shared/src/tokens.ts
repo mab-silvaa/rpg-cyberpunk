@@ -36,6 +36,8 @@ export interface TokenView {
   condition: TokenCondition | null;
   /** HP da ficha ligada. Jogadores só recebem o HP de fichas que têm dono (personagens). */
   hp: { current: number; max: number } | null;
+  /** Armadura (SP) da ficha ligada. Só de personagens de jogador (e do mestre): NPC nunca vai ao jogador. */
+  sp: { head: number; body: number } | null;
 }
 
 /** Campos que o mestre pode definir ao criar ou mudar um token. */
@@ -82,6 +84,30 @@ export function snapToGrid(
   const offset = Math.ceil(size) % 2 === 1 ? gridPx / 2 : 0;
   const snap = (v: number): number => Math.round((v - offset) / gridPx) * gridPx + offset;
   return { x: snap(point.x), y: snap(point.y) };
+}
+
+/** A primeira palavra do nome, inteira (é o que aparece no token do mapa). */
+export function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] || "?";
+}
+
+/** Palavra maior que isso é cortada com reticências na etiqueta do token. */
+export const TOKEN_LABEL_MAX = 16;
+
+/**
+ * Etiqueta curta do token (prancha 25): a primeira palavra e, se o nome termina com uma letra ou
+ * número curto ("Inimigo A", "Guarda 2"), esse final, porque é o que diferencia um do outro.
+ */
+export function tokenLabel(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  const cut = (w: string) => {
+    const letters = Array.from(w);
+    return letters.length > TOKEN_LABEL_MAX ? `${letters.slice(0, TOKEN_LABEL_MAX).join("")}…` : w;
+  };
+  const first = cut(words[0]!);
+  const last = words.length > 1 ? words[words.length - 1]! : "";
+  return last && Array.from(last).length <= 2 ? `${first} ${last}` : first;
 }
 
 /** Até duas iniciais do nome, para tokens sem imagem. */

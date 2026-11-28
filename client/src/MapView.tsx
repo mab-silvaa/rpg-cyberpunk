@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type Konva from "konva";
 import {
   Circle,
@@ -22,6 +22,11 @@ import {
   type FogMode,
   type FogShapeInput,
   type FogState,
+  PING_COOLDOWN_MS,
+  type PingKind,
+  type PingReply,
+  type PingRequest,
+  type PresenceUser,
   type RulerLine,
   type RulerState,
   type SceneView,
@@ -29,6 +34,16 @@ import {
   type TokenView,
 } from "@vtt/shared";
 import { FogLayer } from "./FogLayer";
+import { PointerLayer } from "./PointerLayer";
+import {
+  PingWheel,
+  WHEEL_PC,
+  WHEEL_TOUCH,
+  WHEEL_TOUCH_LIFT,
+  wheelSelection,
+  type WheelBlock,
+} from "./PingWheel";
+import { userColor, type CursorEntry, type PingEntry, type PointerSettings } from "./pointers";
 import { TokenShape } from "./TokenShape";
 import { useImageState } from "./useImage";
 import { fitView, zoomAt, zoomBy, type View } from "./view";
@@ -67,6 +82,43 @@ type Draft =
   | { kind: "rect"; mode: FogMode; x1: number; y1: number; x2: number; y2: number }
   | { kind: "brush"; mode: FogMode; points: number[] };
 
+/** Cursores e pings (pranchas 19 e 20). Só existem na mesa de verdade, não na prévia do mestre. */
+export interface PointerProps {
+  users: PresenceUser[];
+  cursors: Record<number, CursorEntry>;
+  pings: PingEntry[];
+  settings: PointerSettings;
+  connected: boolean;
+  onCursor: (sceneId: number, x: number, y: number) => void;
+  onCursorHide: () => void;
+  onPing: (request: PingRequest) => Promise<PingReply>;
+}
+
+const LONG_PRESS_MS = 450;
+const LONG_PRESS_SLOP = 12;
+const CURSOR_EMIT_INTERVAL_MS = 40;
+
+interface Wheel {
+  /** Centro da roda, em pixels do mapa na tela. */
+  cx: number;
+  cy: number;
+  /** Ponto do mapa (px da imagem) onde o ping vai cair. */
+  mapX: number;
+  mapY: number;
+  touch: boolean;
+  by: "key" | "button" | "touch";
+  selected: PingKind | null;
+  sent: PingKind | null;
+  block: WheelBlock;
+}
+
+const POPOVER_WIDTH = 300;
+const POPOVER_GUESS_HEIGHT = 250;
+/** Distância do anel de seleção e margem até a borda do mapa (prancha 27). */
+const POPOVER_GAP = 24;
+const POPOVER_MARGIN = 16;
+const POPOVER_TIP = 12;
+
 interface Props {
   scene: SceneView | null;
   /** Prévia do mestre: os jogadores não veem esta cena. */
@@ -90,6 +142,9 @@ interface Props {
   hasInitiativeBar?: boolean;
   /** Celular: só olhar (arrastar, régua e fog ficam desligados). */
   viewOnly?: boolean;
+  /** PC do jogador: cartão ancorado no token selecionado (acompanha pan e zoom). */
+  tokenPopover?: (token: TokenView, helpers: { center: () => void }) => ReactNode;
+  pointers?: PointerProps;
 }
 
 function RulerShape({
@@ -155,6 +210,8 @@ export function MapView({
   onLeavePreview,
   turnTokenId = null,
   hasInitiativeBar = false,
+  tokenPopover,
+  pointers,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -258,6 +315,226 @@ export function MapView({
 
   // Mover: o mapa e os tokens arrastam. Com régua ou fog, o arrasto desenha.
   const panning = tool !== "regua" && !fogTool;
+
+  // Altura real do cartão ancorado, medida depois de desenhar, para decidir acima ou abaixo.
+  const popRef = useRef<HTMLDivElement>(null);
+  const [popHeight, setPopHeight] = useState(POPOVER_GUESS_HEIGHT);
+  const popoverId = tokenPopover ? selectedTokenId : null;
+  useLayoutEffect(() => {
+    const h = popRef.current?.offsetHeight;
+    if (h && Math.abs(h - popHeight) > 1) setPopHeight(h);
+  }, [popoverId, popHeight]);
+
+  // ---------- Cursores e pings ----------
+  const stageRef = useRef<Konva.Stage>(null);
+  const pointerOn = pointers !== undefined && scene !== null && !preview;
+  const sceneId = scene?.id ?? 0;
+  const [wheel, setWheel] = useState<Wheel | null>(null);
+  const wheelRef = useRef<Wheel | null>(null);
+  wheelRef.current = wheel;
+  const [pingArmed, setPingArmed] = useState(false);
+  const cooldownUntil = useRef(0);
+  const lastMouse = useRef<{ x: number; y: number } | null>(null);
+  const lastCursorEmit = useRef(0);
+  const pointersRef = useRef(pointers);
+  pointersRef.current = pointers;
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const myColor = userColor(selfId, isGm, pointers?.users ?? []);
+
+  const local = (clientX: number, clientY: number) => {
+    const rect = wrapRef.current?.getBoundingClientRect();
+    return { x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) };
+  };
+  const toMap = (sx: number, sy: number) => ({
+    x: (sx - viewRef.current.x) / viewRef.current.scale,
+    y: (sy - viewRef.current.y) / viewRef.current.scale,
+  });
+
+  const showCursor = pointerOn && !viewOnly && pointers.settings.showMyCursor;
+  useEffect(() => {
+    if (!showCursor) pointersRef.current?.onCursorHide();
+  }, [showCursor, sceneId]);
+
+  const blockNow = (): WheelBlock => {
+    if (!pointersRef.current?.connected) return { kind: "offline" };
+    const wait = cooldownUntil.current - Date.now();
+    return wait > 0 && !isGm ? { kind: "wait", waitMs: wait } : null;
+  };
+  const closeWheel = () => {
+    setWheel(null);
+    setPingArmed(false);
+  };
+  const openWheel = (by: Wheel["by"], sx: number, sy: number) => {
+    if (!pointerOn) return;
+    const touch = by === "touch";
+    const at = toMap(sx, sy);
+    const next: Wheel = {
+      cx: sx,
+      cy: touch ? Math.max(sy - WHEEL_TOUCH_LIFT, 0) : sy,
+      mapX: at.x,
+      mapY: at.y,
+      touch,
+      by,
+      selected: null,
+      sent: null,
+      block: blockNow(),
+    };
+    stageRef.current?.stopDrag();
+    setWheel(next);
+    if (next.block?.kind === "offline") setTimeout(closeWheel, 2000);
+  };
+  const moveWheel = (sx: number, sy: number) => {
+    const w = wheelRef.current;
+    if (!w || w.sent) return;
+    const scale = w.touch ? WHEEL_TOUCH : WHEEL_PC;
+    const selected = w.block ? null : wheelSelection(sx - w.cx, sy - w.cy, scale, w.touch);
+    if (selected !== w.selected) setWheel({ ...w, selected });
+  };
+  const finishWheel = () => {
+    const w = wheelRef.current;
+    if (!w) return;
+    if (w.block?.kind === "offline") return; // fecha sozinha em 2 s
+    if (!w.selected || w.block) return closeWheel();
+    const kind = w.selected;
+    cooldownUntil.current = Date.now() + PING_COOLDOWN_MS;
+    setWheel({ ...w, sent: kind });
+    setPingArmed(false);
+    void pointersRef.current?.onPing({ kind, sceneId, x: w.mapX, y: w.mapY }).then((reply) => {
+      if (!reply.ok && reply.waitMs) cooldownUntil.current = Date.now() + reply.waitMs;
+    });
+    setTimeout(() => setWheel((cur) => (cur?.sent ? null : cur)), 150);
+  };
+  const finishRef = useRef(finishWheel);
+  finishRef.current = finishWheel;
+  const moveRef = useRef(moveWheel);
+  moveRef.current = moveWheel;
+  const openRef = useRef(openWheel);
+  openRef.current = openWheel;
+
+  // Enquanto espera entre pings, o centro da roda mostra o tempo que falta.
+  const waiting = wheel?.block?.kind === "wait";
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => {
+      const wait = cooldownUntil.current - Date.now();
+      const next: WheelBlock = wait > 0 ? { kind: "wait", waitMs: wait } : null;
+      setWheel((cur) => (cur ? { ...cur, block: next } : cur));
+    }, 250);
+    return () => clearInterval(timer);
+  }, [waiting]);
+
+  // Tecla da roda: segurar abre, soltar envia.
+  const pingKey = pointers?.settings.pingKey;
+  useEffect(() => {
+    if (!pointerOn || viewOnly || !pingKey) return;
+    const typing = (el: EventTarget | null) =>
+      el instanceof HTMLElement &&
+      (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+    const onDown = (e: KeyboardEvent) => {
+      if (e.code !== pingKey || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (typing(e.target) || document.querySelector("[aria-modal='true']")) return;
+      const at = lastMouse.current;
+      if (!at || wheelRef.current) return;
+      e.preventDefault();
+      openRef.current("key", at.x, at.y);
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.code === pingKey && wheelRef.current?.by === "key") finishRef.current();
+    };
+    const onBlur = () => {
+      if (wheelRef.current?.by === "key") closeWheel();
+    };
+    window.addEventListener("keydown", onDown);
+    window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onDown);
+      window.removeEventListener("keyup", onUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [pointerOn, viewOnly, pingKey]);
+
+  // Celular: tocar e segurar 450 ms abre a roda; pinça e arrastar não abrem.
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || !pointerOn) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let start: { x: number; y: number } | null = null;
+    const cancel = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      start = null;
+    };
+    const onStart = (e: TouchEvent) => {
+      cancel();
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0]!;
+      const at = local(t.clientX, t.clientY);
+      start = at;
+      timer = setTimeout(() => {
+        if (!start) return;
+        navigator.vibrate?.(30);
+        openRef.current("touch", start.x, start.y);
+        timer = undefined;
+      }, LONG_PRESS_MS);
+    };
+    const onMove = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return cancel();
+      const t = e.touches[0]!;
+      const at = local(t.clientX, t.clientY);
+      if (wheelRef.current?.touch) {
+        e.preventDefault();
+        moveRef.current(at.x, at.y);
+      } else if (start && Math.hypot(at.x - start.x, at.y - start.y) > LONG_PRESS_SLOP) {
+        cancel();
+      }
+    };
+    const onEnd = () => {
+      cancel();
+      if (wheelRef.current?.touch) finishRef.current();
+    };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd);
+    el.addEventListener("touchcancel", onEnd);
+    return () => {
+      cancel();
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+    };
+  }, [pointerOn, hasScene]);
+
+  const onWrapPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch") return;
+    const at = local(e.clientX, e.clientY);
+    lastMouse.current = at;
+    if (wheelRef.current && !wheelRef.current.touch) return moveWheel(at.x, at.y);
+    if (!showCursor) return;
+    const now = Date.now();
+    if (now - lastCursorEmit.current < CURSOR_EMIT_INTERVAL_MS) return;
+    lastCursorEmit.current = now;
+    const p = toMap(at.x, at.y);
+    pointers.onCursor(sceneId, p.x, p.y);
+  };
+  const onWrapPointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch") return;
+    lastMouse.current = null;
+    if (showCursor) pointers.onCursorHide();
+  };
+  // Botão Ping da barra: o próximo clique abre a roda; soltar o botão do mouse envia.
+  const onWrapPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!pingArmed || e.pointerType === "touch" || e.button !== 0) return;
+    const at = local(e.clientX, e.clientY);
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    openWheel("button", at.x, at.y);
+  };
+  const onWrapPointerUp = () => {
+    if (wheelRef.current?.by === "button") finishWheel();
+  };
 
   const startRuler = useCallback(
     (event: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
@@ -363,21 +640,48 @@ export function MapView({
     ctx.fillStrokeShape(shape);
   };
 
+  // Cartão ancorado: acima do token (ou abaixo, se não couber), preso às bordas do mapa.
+  const popoverToken = tokenPopover ? (tokens.find((t) => t.id === selectedTokenId) ?? null) : null;
+  const popoverPos = (() => {
+    if (!popoverToken) return null;
+    const cx = view.x + popoverToken.x * view.scale;
+    const cy = view.y + popoverToken.y * view.scale;
+    const radius = (popoverToken.size * scene.gridPx * view.scale) / 2;
+    // Abre acima do token; se não couber, vira para baixo. Desliza para ficar inteiro no mapa.
+    const height = popHeight;
+    const above = cy - radius - POPOVER_GAP - height >= POPOVER_MARGIN;
+    const maxLeft = Math.max(POPOVER_MARGIN, size.width - POPOVER_WIDTH - POPOVER_MARGIN);
+    const left = Math.min(Math.max(cx - POPOVER_WIDTH / 2, POPOVER_MARGIN), maxLeft);
+    const top = above
+      ? cy - radius - POPOVER_GAP - height
+      : Math.min(
+          cy + radius + POPOVER_GAP,
+          Math.max(POPOVER_MARGIN, size.height - height - POPOVER_MARGIN),
+        );
+    const tip = Math.min(Math.max(cx - left, 20), POPOVER_WIDTH - 20);
+    return { left, top, above, tip };
+  })();
+
   return (
     <div
       className="map"
       ref={wrapRef}
-      data-tool={fogTool ? "fog" : tool === "regua" ? "regua" : "mover"}
+      data-tool={pingArmed ? "ping" : fogTool ? "fog" : tool === "regua" ? "regua" : "mover"}
+      onPointerMove={onWrapPointerMove}
+      onPointerLeave={onWrapPointerLeave}
+      onPointerDownCapture={onWrapPointerDown}
+      onPointerUp={onWrapPointerUp}
     >
       {sized && (
         <Stage
+          ref={stageRef}
           width={size.width}
           height={size.height}
           x={view.x}
           y={view.y}
           scaleX={view.scale}
           scaleY={view.scale}
-          draggable={panning}
+          draggable={panning && !pingArmed && !wheel}
           onDragEnd={(e) => {
             if (e.target === e.target.getStage())
               setView((v) => ({ ...v, x: e.target.x(), y: e.target.y() }));
@@ -433,9 +737,17 @@ export function MapView({
             )}
             {fog?.enabled && <FogLayer shapes={fog.shapes} map={map} translucent={isGm} />}
             {[...tokens]
-              .sort(
-                (a, b) => Number(b.defeated) - Number(a.defeated) || b.size - a.size || a.id - b.id,
-              )
+              .sort((a, b) => {
+                // Embaixo os derrotados; em cima o selecionado e, por último, o da vez (prancha 25).
+                const rank = (t: TokenView) =>
+                  turnTokenId === t.id ? 2 : selectedTokenId === t.id ? 1 : 0;
+                return (
+                  Number(b.defeated) - Number(a.defeated) ||
+                  rank(a) - rank(b) ||
+                  b.size - a.size ||
+                  a.id - b.id
+                );
+              })
               .map((token) => (
                 <TokenShape
                   key={token.id}
@@ -491,6 +803,37 @@ export function MapView({
         </Stage>
       )}
 
+      {pointerOn && sized && (
+        <PointerLayer
+          view={view}
+          size={size}
+          sceneId={sceneId}
+          users={pointers.users}
+          selfId={selfId}
+          cursors={pointers.cursors}
+          pings={pointers.pings}
+          seeCursors={pointers.settings.seeCursors}
+          seePings={pointers.settings.seePings}
+          onCenter={(x, y) =>
+            setView((v) => ({
+              ...v,
+              x: size.width / 2 - x * v.scale,
+              y: size.height / 2 - y * v.scale,
+            }))
+          }
+        />
+      )}
+      {wheel && (
+        <PingWheel
+          x={wheel.cx}
+          y={wheel.cy}
+          scale={wheel.touch ? WHEEL_TOUCH : WHEEL_PC}
+          color={myColor}
+          selected={wheel.selected}
+          sent={wheel.sent}
+          block={wheel.block}
+        />
+      )}
       {!viewOnly && (
         <div className="float map-tools" role="toolbar" aria-label="Ferramentas do mapa">
           <div className="float-in">
@@ -506,6 +849,14 @@ export function MapView({
               pressed={tool === "regua"}
               onClick={() => setTool("regua")}
             />
+            {pointerOn && (
+              <ToolButton
+                icon="pin"
+                label="Ping (segure a tecla de ping)"
+                pressed={pingArmed}
+                onClick={() => setPingArmed((on) => !on)}
+              />
+            )}
             {fogOn && (
               <>
                 <hr />
@@ -594,6 +945,28 @@ export function MapView({
             onClick={() => setView((v) => zoomAt(v, centre, 1))}
           />
           <ToolButton icon="fit" label="Ajustar" onClick={() => setView(fitView(size, map))} />
+        </div>
+      )}
+      {popoverToken && tokenPopover && popoverPos && (
+        <div
+          className="token-pop"
+          ref={popRef}
+          data-side={popoverPos.above ? "above" : "below"}
+          style={{ left: popoverPos.left, top: popoverPos.top, width: POPOVER_WIDTH }}
+        >
+          {tokenPopover(popoverToken, {
+            center: () =>
+              setView((v) => ({
+                ...v,
+                x: size.width / 2 - popoverToken.x * v.scale,
+                y: size.height / 2 - popoverToken.y * v.scale,
+              })),
+          })}
+          <span
+            className="token-pop-tip"
+            style={{ left: popoverPos.tip - POPOVER_TIP }}
+            aria-hidden="true"
+          />
         </div>
       )}
       {preview && (

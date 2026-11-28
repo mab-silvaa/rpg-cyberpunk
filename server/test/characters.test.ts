@@ -388,6 +388,23 @@ describe("HP no token", () => {
     });
   });
 
+  it("a armadura (SP) do personagem de jogador vai aos jogadores; a de NPC só ao mestre", async () => {
+    const pc = (await createCharacter(rita, { data: { headSp: 7, bodySp: 11 } })).body;
+    const npc = (await createCharacter(gm, { data: { headSp: 4, bodySp: 9 } })).body;
+    await makeToken({ name: "Kira", characterId: pc.id });
+    await makeToken({ name: "Guarda", characterId: npc.id });
+
+    const player = await open(sam);
+    const seen = (name: string) => player.snapshot.tokens.find((t) => t.name === name);
+    expect(seen("Kira")?.sp).toEqual({ head: 7, body: 11 });
+    expect(seen("Guarda")?.sp).toBeNull();
+    const master = await open(gm);
+    expect(master.snapshot.tokens.find((t) => t.name === "Guarda")?.sp).toEqual({
+      head: 4,
+      body: 9,
+    });
+  });
+
   it("mudar o HP na ficha atualiza o token ao vivo, sem vazar o HP de NPC", async () => {
     const pc = (await createCharacter(rita, { data: { stats: { BODY: 6, WILL: 6 } } })).body;
     const npc = (await createCharacter(gm, { data: { stats: { BODY: 8, WILL: 8 } } })).body;
@@ -420,7 +437,7 @@ describe("HP no token", () => {
     const ups = record(other.client, "token:upsert");
     await api(server, "DELETE", `/api/characters/${pc.id}`, { cookie: gm });
     await settle();
-    expect(ups.at(-1)![0]).toMatchObject({ id: token.id, characterId: null, hp: null });
+    expect(ups.at(-1)![0]).toMatchObject({ id: token.id, characterId: null, hp: null, sp: null });
   });
 
   it("trocar o dono da ficha de NPC para jogador libera o HP aos jogadores", async () => {

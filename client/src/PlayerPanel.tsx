@@ -3,18 +3,19 @@ import type {
   CharacterData,
   CharacterReply,
   CharacterView,
+  HistoryItem,
   InitiativeView,
   PresenceUser,
   RollReply,
   RollRequest,
-  RollResult,
   User,
 } from "@vtt/shared";
 import { api } from "./api";
+import { openSheetWindow } from "./SheetWindow";
 import { DiceTab, type Dice } from "./DicePanel";
 import { InitiativeList } from "./InitiativePanel";
 import { PlayersPanel } from "./PlayersPanel";
-import { HistoryPanel, SheetOverlay, SheetSummary, StateBox } from "./Summary";
+import { CombatBlock, HistoryPanel, SheetOverlay, SheetSummary, StateBox } from "./Summary";
 import { Button, ErrorText, Tabs, type TabItem } from "./ui";
 
 export type PlayerTab = "mapa" | "dados" | "ficha" | "mesa" | "historico";
@@ -41,13 +42,15 @@ interface Props {
   players: PresenceUser[];
   characters: CharacterView[];
   initiative: InitiativeView;
-  rolls: RollResult[];
+  history: HistoryItem[];
   loading?: boolean;
   dice: Dice;
   onSaveCharacter: (id: number, patch: Partial<CharacterData>) => Promise<CharacterReply>;
   onRoll: (request: RollRequest) => Promise<RollReply>;
   onCharacterCreated: (character: CharacterView) => void;
   onCharacterRemoved: (id: number) => void;
+  /** "Ver tudo" no bloco de combate da ficha: abre a aba Histórico. */
+  onSeeHistory?: () => void;
 }
 
 /** Ficha resumida do jogador, ou "sem ficha" com a saída para criar uma. */
@@ -97,6 +100,16 @@ function MySheet({ props }: { props: Props }) {
           onSave={props.onSaveCharacter}
           onRoll={props.onRoll}
           onClose={() => setOpen(false)}
+          onPopout={
+            mobile
+              ? undefined
+              : () => {
+                  // Na janela nova a ficha segue em tempo real; aqui a folha fecha para não duplicar.
+                  const opened = openSheetWindow(mine.id);
+                  if (opened) setOpen(false);
+                  return opened;
+                }
+          }
         />
       )}
     </>
@@ -105,7 +118,7 @@ function MySheet({ props }: { props: Props }) {
 
 /** Conteúdo da aba do jogador, no painel lateral (PC) ou abaixo do mapa (celular). */
 export function PlayerContent(props: Props) {
-  const { tab, mobile, user, rolls, dice } = props;
+  const { tab, mobile, user, history, dice } = props;
   switch (tab) {
     case "mapa":
       return (
@@ -120,13 +133,26 @@ export function PlayerContent(props: Props) {
       return (
         <>
           <DiceTab dice={dice} isGm={false} />
-          <HistoryPanel rolls={rolls} selfId={user.id} isGm={false} loading={props.loading} />
+          <HistoryPanel items={history} selfId={user.id} isGm={false} loading={props.loading} />
         </>
       );
     case "historico":
-      return <HistoryPanel rolls={rolls} selfId={user.id} isGm={false} loading={props.loading} />;
+      return <HistoryPanel items={history} selfId={user.id} isGm={false} loading={props.loading} />;
     case "ficha":
-      return <MySheet props={props} />;
+      return (
+        <>
+          <MySheet props={props} />
+          {/* Abaixo da ficha: só o que aconteceu com você no combate (prancha 24). */}
+          <section className="sheet-feed" aria-label="Combate">
+            <CombatBlock
+              items={history}
+              selfId={user.id}
+              loading={props.loading}
+              onSeeAll={props.onSeeHistory}
+            />
+          </section>
+        </>
+      );
     case "mesa":
       return <PlayersPanel self={user} players={props.players} />;
   }

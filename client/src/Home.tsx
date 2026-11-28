@@ -1,13 +1,20 @@
+import { useSkillCatalog } from "./skillCatalog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import {
   type CharacterData,
   type CharacterReply,
   type CharacterView,
+  type CombatEvent,
+  EVENT_HISTORY_LIMIT,
+  type HistoryItem,
   type ClientToServerEvents,
   maxHp,
   type FogState,
   type InitiativeView,
+  PING_GM_MS,
+  type PingReply,
+  type PingRequest,
   type PresenceUser,
   type RollReply,
   type RollRequest,
@@ -27,7 +34,9 @@ import { DiceBar, useDice } from "./DicePanel";
 import { GmPanel } from "./GmPanel";
 import { Icon } from "./icons";
 import { InitiativeBar } from "./InitiativePanel";
-import { MapView } from "./MapView";
+import { MapView, type PointerProps } from "./MapView";
+import { PointerOptionsDialog } from "./PointerOptions";
+import { playPingSound, usePointerSettings, type CursorEntry, type PingEntry } from "./pointers";
 import { TokenCard } from "./TokenCard";
 import {
   PLAYER_TABS,
@@ -81,6 +90,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     entries: [],
   });
   const [rolls, setRolls] = useState<RollResult[]>([]);
+  const [events, setEvents] = useState<CombatEvent[]>([]);
   const [fogs, setFogs] = useState<Record<number, FogState>>({});
   const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
   // Só o mestre: lista de cenas e a cena que ele está olhando em prévia.
@@ -88,7 +98,17 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   const [previewId, setPreviewId] = useState<number | null>(null);
   const [playerTab, setPlayerTab] = useState<PlayerTab>(narrow ? "mapa" : "ficha");
   const [tunnel, setTunnel] = useState<TunnelInfo>();
+  const pointerSettings = usePointerSettings();
+  const settingsRef = useRef(pointerSettings);
+  useEffect(() => {
+    settingsRef.current = pointerSettings;
+  }, [pointerSettings]);
+  const [cursors, setCursors] = useState<Record<number, CursorEntry>>({});
+  const [pings, setPings] = useState<PingEntry[]>([]);
+  const [mutedPings, setMutedPings] = useState<number[]>([]);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const { toast, show } = useToast();
+  const { refresh: refreshSkills } = useSkillCatalog();
 
   useEffect(() => {
     const s: VttSocket = io();
@@ -109,15 +129,18 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       setTokens(snapshot.tokens);
       setFogs(Object.fromEntries(snapshot.fogs.map((f) => [f.sceneId, f])));
       setRolls(snapshot.rolls);
+      setEvents(snapshot.events);
       setCharacters(snapshot.characters);
       setInitiative(snapshot.initiative);
     });
     s.on("initiative:set", setInitiative);
+    s.on("skills:changed", refreshSkills);
     s.on("character:update", (c) => setCharacters((current) => upsertCharacter(current, c)));
     s.on("character:remove", (id) =>
       setCharacters((current) => current.filter((c) => c.id !== id)),
     );
     s.on("dice:result", (roll) => setRolls((current) => addRoll(current, roll)));
+    s.on("log:event", (event) => setEvents((current) => addEvent(current, event)));
     s.on("fog:set", (fog) => setFogs((current) => ({ ...current, [fog.sceneId]: fog })));
     s.on("fog:add", (sceneId, shape) =>
       setFogs((current) => {
@@ -135,6 +158,32 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     s.on("scene:update", (scene) => {
       setActiveScene(scene);
       setRulers([]);
+      setCursors({});
+      setPings([]);
+    });
+    s.on("cursor:move", (point) =>
+      setCursors((current) => ({ ...current, [point.userId]: { point, at: Date.now() } })),
+    );
+    s.on("cursor:gone", (userId) =>
+      setCursors((current) => {
+        if (!(userId in current)) return current;
+        const rest = { ...current };
+        delete rest[userId];
+        return rest;
+      }),
+    );
+    s.on("ping:show", (ping) => {
+      const now = Date.now();
+      // Um ping novo do mesmo jogador substitui o anterior dele.
+      setPings((current) => [
+        ...current.filter((p) => p.userId !== ping.userId && now - p.at < PING_GM_MS),
+        { ...ping, at: now },
+      ]);
+      if (settingsRef.current.seePings && settingsRef.current.pingSound) playPingSound(ping.kind);
+    });
+    s.on("ping:muted", setMutedPings);
+    s.on("disconnect", () => {
+      setCursors({});
     });
     s.on("ruler:update", (userId, ruler) => {
       setRulers((current) => {
@@ -147,7 +196,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       s.disconnect();
       socketRef.current = null;
     };
-  }, [onLogout]);
+  }, [onLogout, refreshSkills]);
 
   useEffect(() => {
     if (user.isGm) void api.scenes().then(setScenes, () => undefined);
@@ -155,6 +204,26 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
 
   const sendRuler = useCallback(
     (line: RulerLine | null) => socketRef.current?.emit("ruler:update", line),
+    [],
+  );
+
+  const sendCursor = useCallback(
+    (sceneId: number, x: number, y: number) =>
+      socketRef.current?.emit("cursor:move", sceneId, x, y),
+    [],
+  );
+  const hideCursor = useCallback(() => socketRef.current?.emit("cursor:hide"), []);
+  const sendPing = useCallback(
+    (request: PingRequest) =>
+      new Promise<PingReply>((resolve) => {
+        const socket = socketRef.current;
+        if (!socket?.connected) return resolve({ ok: false, error: "Sem conexão com a mesa" });
+        socket.emit("ping:send", request, resolve);
+      }),
+    [],
+  );
+  const mutePing = useCallback(
+    (userId: number, muted: boolean) => socketRef.current?.emit("ping:mute", userId, muted),
     [],
   );
 
@@ -230,8 +299,12 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
 
   const userMenu: MenuItem[] = [
     { label: "Mudar meu nome", icon: "note", onSelect: () => setRenaming(true) },
+    { label: "Opções do mapa", icon: "pin", onSelect: () => setOptionsOpen(true) },
     { label: "Sair", icon: "logout", danger: true, onSelect: () => void leave() },
   ];
+  const optionsDialog = optionsOpen ? (
+    <PointerOptionsDialog mobile={narrow} onClose={() => setOptionsOpen(false)} />
+  ) : null;
   const renameDialog = renaming ? (
     <RenameDialog
       name={user.name}
@@ -290,6 +363,17 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     </span>
   );
 
+  const pointerProps: PointerProps = {
+    users: players,
+    cursors,
+    pings,
+    settings: pointerSettings,
+    connected: status === "conectado",
+    onCursor: sendCursor,
+    onCursorHide: hideCursor,
+    onPing: sendPing,
+  };
+
   const map = (
     <MapView
       viewOnly={narrow}
@@ -305,8 +389,23 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
         if (shown) void api.addFogShape(shown.id, shape).catch(() => undefined);
       }}
       selectedTokenId={selectedTokenId}
-      onSelectToken={user.isGm || narrow ? setSelectedTokenId : noSelect}
+      onSelectToken={setSelectedTokenId}
+      tokenPopover={
+        user.isGm || narrow
+          ? undefined
+          : (token, { center }) => (
+              <TokenCard
+                popover
+                onCenter={center}
+                token={token}
+                selfId={user.id}
+                onOpenSheet={() => setPlayerTab("ficha")}
+                onClose={() => setSelectedTokenId(null)}
+              />
+            )
+      }
       onMoveToken={sendTokenMove}
+      pointers={pointerProps}
       onRuler={outsideActive ? noRuler : sendRuler}
       onLeavePreview={() => setPreviewId(null)}
       turnTokenId={turnTokenId}
@@ -316,7 +415,8 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
 
   // PC: só Ficha e Histórico; o estado compartilhado com o celular cai em Ficha.
   const pcTab: PlayerTab = playerTab === "historico" ? "historico" : "ficha";
-  const unseenRolls = useUnseen(rolls, pcTab === "historico");
+  const history = useMemo(() => mergeHistory(rolls, events), [rolls, events]);
+  const unseenHistory = useUnseen(history, pcTab === "historico");
   const lastRoll = user.isGm
     ? rolls.at(-1)
     : [...rolls].reverse().find((r) => r.userId === user.id);
@@ -326,13 +426,14 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     players,
     characters,
     initiative,
-    rolls,
+    history,
     loading: status === "conectando",
     dice,
     onSaveCharacter: saveCharacter,
     onRoll: rollDice,
     onCharacterCreated: addCharacter,
     onCharacterRemoved: removeCharacter,
+    onSeeHistory: () => setPlayerTab("historico"),
   };
 
   // Celular do jogador: mapa em cima, conteúdo no meio, quatro destinos embaixo.
@@ -360,7 +461,6 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
             <TokenCard
               token={selectedToken}
               selfId={user.id}
-              myCharacter={myCharacter}
               onOpenSheet={() => {
                 setSelectedTokenId(null);
                 setPlayerTab("ficha");
@@ -415,6 +515,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
         </nav>
         {toast}
         {renameDialog}
+        {optionsDialog}
       </div>
     );
   }
@@ -450,6 +551,13 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
         {user.isGm ? (
           <>
             <span className="who">{user.name}</span>
+            <IconButton
+              icon="pin"
+              label="Opções do mapa"
+              variant="ghost"
+              size="sm"
+              onClick={() => setOptionsOpen(true)}
+            />
             <IconButton
               icon="logout"
               label="Sair"
@@ -496,7 +604,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
               onCharacterRemoved={removeCharacter}
               onSaveCharacter={saveCharacter}
               onRoll={rollDice}
-              rolls={rolls}
+              history={history}
               dice={dice}
               initiative={initiative}
               selectedTokenId={selectedTokenId}
@@ -505,6 +613,8 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
               onTokenRemove={removeToken}
               tunnel={tunnel}
               onCopyLink={() => void copyLink()}
+              mutedPings={mutedPings}
+              onMutePings={mutePing}
             />
           ) : (
             <>
@@ -512,7 +622,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
                 active={pcTab}
                 onChange={setPlayerTab}
                 tabs={PLAYER_TABS_PC}
-                counts={{ historico: unseenRolls }}
+                counts={{ historico: unseenHistory }}
               />
               <div className="side-scroll" role="tabpanel">
                 <PlayerContent {...playerProps} tab={pcTab} mobile={false} />
@@ -523,12 +633,12 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       </div>
       {toast}
       {renameDialog}
+      {optionsDialog}
     </div>
   );
 }
 
 const noRuler = (): void => undefined;
-const noSelect = (): void => undefined;
 
 function upsertCharacter(list: CharacterView[], c: CharacterView): CharacterView[] {
   return list.some((x) => x.id === c.id) ? list.map((x) => (x.id === c.id ? c : x)) : [...list, c];
@@ -544,4 +654,25 @@ function upsertToken(list: TokenView[], token: TokenView): TokenView[] {
   return list.some((t) => t.id === token.id)
     ? list.map((t) => (t.id === token.id ? token : t))
     : [...list, token];
+}
+
+/** Acrescenta o acontecimento ao histórico (sem repetir) e mantém só os últimos. */
+function addEvent(list: CombatEvent[], event: CombatEvent): CombatEvent[] {
+  if (list.some((e) => e.id === event.id)) return list;
+  return [...list, event].slice(-EVENT_HISTORY_LIMIT);
+}
+
+/** Rolagens e acontecimentos de combate numa linha do tempo só, do mais antigo ao mais novo. */
+function mergeHistory(rolls: RollResult[], events: CombatEvent[]): HistoryItem[] {
+  const items: HistoryItem[] = [
+    ...rolls.map((roll): HistoryItem => ({ type: "roll", key: `r${roll.id}`, at: roll.at, roll })),
+    ...events.map((event): HistoryItem => ({
+      type: "event",
+      key: `e${event.id}`,
+      at: event.at,
+      event,
+    })),
+  ];
+  // Mesmo instante: a ordem de gravação (rolagem antes do acontecimento) já vale pelo id.
+  return items.sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1));
 }
