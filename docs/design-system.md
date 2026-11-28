@@ -41,7 +41,6 @@ Aplicadas no código:
 8. **Erro do histórico** ("Tentar de novo"): o histórico vem do socket, sem chamada que falhe.
 9. **Nomes antigos:** quem já tinha nome com 1 caractere ou mais de 24 não consegue entrar de novo com ele; é só escolher um novo.
 
-
 ## Pendências para o Claude Design (histórico unificado, popout e nome no token)
 
 - **Cartão de acontecimento de combate** (dano, cura, derrotado, revivido, vez, início e fim do combate): hoje reaproveita `Card` + `Badge` no formato do cartão de rolagem. Falta um desenho próprio, mais enxuto.
@@ -71,5 +70,4 @@ O catálogo de skills foi montado só com peças que já existem (`Panel`, `Butt
 3. **Selo "Personalizada"**: usei `Badge` neutro para skill que não está no catálogo; falta decidir o visual (e se o mestre vê um "converter para o catálogo").
 4. **Tela de gestão do catálogo**: hoje é lista + formulário embaixo, na aba "Skills" do painel do mestre (ícone `shield` provisório). Falta o design da aba (ícone, busca, filtro por grupo, ordenação) e da importação/exportação (arrastar o arquivo, resumo do que entrou).
 
-10. **Cartão do token no PC:** não há prancha própria. Falta o desenho do popover ancorado: seta/ponta apontando para o token, largura, posição acima/abaixo, foto maior, versão para token de NPC com foto, e se o SP de personagem de jogador deve aparecer para os outros.
-
+5. **Cartão do token no PC:** não há prancha própria. Falta o desenho do popover ancorado: seta/ponta apontando para o token, largura, posição acima/abaixo, foto maior, versão para token de NPC com foto, e se o SP de personagem de jogador deve aparecer para os outros.

@@ -489,10 +489,10 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
                       onAdd={(listed) =>
                         edit(
                           "skills",
-                          [...data.skills, { name: listed.name, stat: listed.stat, level: 0 }].slice(
-                            0,
-                            CHARACTER_LIMITS.skills,
-                          ),
+                          [
+                            ...data.skills,
+                            { name: listed.name, stat: listed.stat, level: 0 },
+                          ].slice(0, CHARACTER_LIMITS.skills),
                         )
                       }
                     />
