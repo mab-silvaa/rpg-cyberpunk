@@ -172,6 +172,13 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
         return rest;
       }),
     );
+    s.on("cursor:lost", (userId) =>
+      setCursors((current) => {
+        const entry = current[userId];
+        if (!entry || entry.lostAt) return current;
+        return { ...current, [userId]: { ...entry, lostAt: Date.now() } };
+      }),
+    );
     s.on("ping:show", (ping) => {
       const now = Date.now();
       // Um ping novo do mesmo jogador substitui o anterior dele.

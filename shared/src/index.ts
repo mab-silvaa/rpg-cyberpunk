@@ -165,6 +165,8 @@ export interface ServerToClientEvents {
   "cursor:move": (cursor: CursorPoint) => void;
   /** O cursor de alguém sumiu (saiu do mapa, desligou, desconectou). */
   "cursor:gone": (userId: number) => void;
+  /** A conexão de alguém caiu: o cursor congela em cinza e some em 3 s. */
+  "cursor:lost": (userId: number) => void;
   /** Ping de alguém. */
   "ping:show": (ping: PingEvent) => void;
   /** Só o mestre: quem está silenciado. */

@@ -23,6 +23,7 @@ import {
   type FogShapeInput,
   type FogState,
   PING_COOLDOWN_MS,
+  isFogged,
   type PingKind,
   type PingReply,
   type PingRequest,
@@ -336,6 +337,7 @@ export function MapView({
   const cooldownUntil = useRef(0);
   const lastMouse = useRef<{ x: number; y: number } | null>(null);
   const lastCursorEmit = useRef(0);
+  const [selfGhost, setSelfGhost] = useState<{ x: number; y: number } | null>(null);
   const pointersRef = useRef(pointers);
   pointersRef.current = pointers;
   const viewRef = useRef(view);
@@ -518,10 +520,16 @@ export function MapView({
     lastCursorEmit.current = now;
     const p = toMap(at.x, at.y);
     pointers.onCursor(sceneId, p.x, p.y);
+    if (isGm) {
+      // Prévia: o mestre vê onde está o próprio cursor quando os jogadores não o veem.
+      const hidden = (fog ? isFogged(fog, p.x, p.y) : false);
+      setSelfGhost(hidden ? p : null);
+    }
   };
   const onWrapPointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "touch") return;
     lastMouse.current = null;
+    setSelfGhost(null);
     if (showCursor) pointers.onCursorHide();
   };
   // Botão Ping da barra: o próximo clique abre a roda; soltar o botão do mouse envia.
@@ -814,6 +822,7 @@ export function MapView({
           pings={pointers.pings}
           seeCursors={pointers.settings.seeCursors}
           seePings={pointers.settings.seePings}
+          selfGhost={isGm && showCursor ? selfGhost : null}
           onCenter={(x, y) =>
             setView((v) => ({
               ...v,
