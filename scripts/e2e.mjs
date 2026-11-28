@@ -218,6 +218,23 @@ try {
   await player.keyboard.press("Escape");
   await popover.waitFor({ state: "detached" });
 
+  log("Cursor do jogador aparece para o mestre e o ping aparece para os dois");
+  const cx = mapBox.x + mapBox.width / 2;
+  const cy = mapBox.y + mapBox.height / 2;
+  await player.mouse.move(cx - 60, cy - 40);
+  await player.mouse.move(cx - 20, cy);
+  await gm.locator(".cursor .ptag").first().waitFor();
+  check((await player.locator(".cursor").count()) === 0, "o jogador não vê o próprio cursor");
+  // Botão Ping da barra: clicar no mapa abre a roda, mover para cima (Atenção) e soltar envia.
+  await player.getByRole("button", { name: /Ping/ }).click();
+  await player.mouse.move(cx, cy);
+  await player.mouse.down();
+  await player.getByRole("group", { name: "Escolher o tipo de ping" }).waitFor();
+  await player.mouse.move(cx, cy - 90);
+  await player.mouse.up();
+  await gm.locator(".ping .ptag").filter({ hasText: "Atenção" }).waitFor();
+  await player.locator(".ping .ptag").filter({ hasText: "Atenção" }).waitFor();
+
   log("Jogador rola 2d6+3 pela tela e o mestre vê o resultado");
   await player.getByLabel("Expressão de dados").fill("2d6+3");
   await player.getByRole("button", { name: "Rolar", exact: true }).click();

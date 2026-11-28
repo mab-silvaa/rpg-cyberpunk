@@ -2926,3 +2926,280 @@ code {
   gap: 8px;
   width: 100%;
 }
+
+/* ---------- Cursores e pings (pranchas 19 e 20) ---------- */
+.pointer-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+.cursor {
+  position: absolute;
+  width: 0;
+  height: 0;
+  transition: opacity 400ms ease-out;
+}
+.cursor-arrow {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+}
+.cursor-tag {
+  position: absolute;
+  left: 12px;
+  top: 22px;
+}
+.cursor.flip .cursor-tag {
+  left: auto;
+  right: 12px;
+}
+.ptag {
+  --ptag: var(--accent);
+  display: inline-flex;
+  background: var(--ptag);
+  color: #07080d;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+  white-space: nowrap;
+}
+.ptag-in {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.ptag.gm {
+  background: var(--ptag);
+}
+.ptag.gm .ptag-in {
+  height: 22px;
+  margin: 1px;
+  background: var(--surface-1);
+  color: var(--ptag);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+}
+.edge-tag {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.edge-tag.ping-edge {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.edge-tag.ping-edge:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.ping {
+  position: absolute;
+  width: 0;
+  height: 0;
+  animation: ping-life var(--ping-ms, 3000ms) linear forwards;
+}
+.ping-fx {
+  position: absolute;
+  left: -85px;
+  top: -85px;
+  overflow: visible;
+}
+.ping-tag {
+  position: absolute;
+  left: 0;
+  top: 48px;
+  transform: translateX(-50%);
+}
+@keyframes ping-life {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.ping-fx circle.r1,
+.ping-fx circle.r2,
+.ping-fx polygon.t1,
+.ping-fx polygon.t2,
+.ping-fx circle.close,
+.ping-fx .arrow,
+.ping-fx .qmark {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ping-fx.attention .r1,
+.ping-fx.go .r1,
+.ping-fx.doubt .r1 {
+  animation: ping-ring 1.1s ease-out 2 both;
+}
+.ping-fx.attention .r2 {
+  animation: ping-ring 1.1s ease-out 0.35s 2 both;
+}
+.ping-fx.go .arrow {
+  animation: ping-drop 0.9s ease-in 3 both;
+}
+.ping-fx.go .a1 {
+  animation-delay: 0.12s;
+}
+.ping-fx.go .a2 {
+  animation-delay: 0.24s;
+}
+.ping-fx.target .close {
+  animation: ping-close 0.9s ease-out 2 both;
+}
+.ping-fx.danger .t1 {
+  animation: ping-ring 0.7s ease-out 3 both;
+}
+.ping-fx.danger .t2 {
+  animation: ping-ring 0.7s ease-out 0.2s 3 both;
+}
+.ping-fx.doubt .qmark {
+  animation: ping-bob 0.8s ease-in-out infinite;
+}
+@keyframes ping-ring {
+  0% {
+    transform: scale(0.2);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.1);
+    opacity: 0;
+  }
+}
+@keyframes ping-close {
+  0% {
+    transform: scale(1.7);
+    opacity: 0.2;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes ping-drop {
+  0% {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 0.8;
+  }
+}
+@keyframes ping-bob {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ping-fx *,
+  .cursor {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none;
+  }
+}
+.map[data-tool="ping"] {
+  cursor: crosshair;
+}
+.ping-wheel {
+  position: absolute;
+  z-index: 8;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.ping-wheel svg {
+  display: block;
+  overflow: visible;
+}
+
+/* Interruptor (prancha 19, seção 05) */
+.switch-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.switch,
+.keycap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--line-control);
+  background: var(--surface-1);
+  color: var(--text);
+  font: 500 15px var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.switch:focus-visible,
+.keycap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.switch:disabled {
+  color: var(--disabled-fg);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+.switch-label {
+  flex: 1;
+}
+.switch-track {
+  position: relative;
+  width: 48px;
+  height: 26px;
+  flex: none;
+  border: 1px solid var(--line-control);
+  background: var(--surface-2);
+}
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  background: var(--text-dim);
+}
+.switch[aria-checked="true"] .switch-track {
+  border-color: var(--accent);
+  background: rgba(34, 229, 255, 0.28);
+}
+.switch[aria-checked="true"] .switch-thumb {
+  left: 22px;
+  background: var(--accent);
+}
+.keycap-key {
+  min-width: 40px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-control);
+  background: var(--surface-2);
+  font: 600 13px var(--font-mono);
+  text-align: center;
+}
+.keycap.wait {
+  border-color: var(--accent);
+}
+.keycap.bad {
+  border-color: var(--danger);
+}

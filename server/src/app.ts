@@ -1,3 +1,4 @@
+import { Pointers } from "./pointers.js";
 import { lastBackupAt } from "./backup.js";
 import fs from "node:fs";
 import http from "node:http";
@@ -136,6 +137,11 @@ export function createApp(config: Config, db: Database.Database): AppContext {
 
   const httpServer = http.createServer(app);
   const io: VttServer = new Server(httpServer);
+  const pointers = new Pointers({
+    io,
+    activeSceneId: () => scenes.active()?.id ?? null,
+    fogOf: (sceneId) => fog.state(sceneId),
+  });
   const tokenHub = new TokenHub(io, tokens, () => broadcastInitiative());
   const characterHub = new CharacterHub(io);
   // Mudou a ficha: os tokens ligados a ela mostram o HP novo.
@@ -435,6 +441,8 @@ export function createApp(config: Config, db: Database.Database): AppContext {
       ),
     );
     registerMapSocket(socket, rulers);
+    pointers.register(socket);
+    if (user.isGm) socket.emit("ping:muted", pointers.mutedIds());
     registerTokenSocket(socket, tokens, tokenHub);
     registerDiceSocket(socket, io, rolls);
     registerCharacterSocket(socket, characters, characterHub, onCharacterChanged, logHpChange);

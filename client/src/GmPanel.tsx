@@ -55,6 +55,8 @@ interface Props {
   onTokenRemove: (id: number) => void;
   tunnel: TunnelInfo | undefined;
   onCopyLink: () => void;
+  mutedPings: number[];
+  onMutePings: (userId: number, muted: boolean) => void;
 }
 
 type GmTab = "cena" | "tokens" | "combate" | "notas" | "mesa" | "fichas" | "skills" | "historico";
@@ -159,7 +161,14 @@ export function GmPanel(props: Props) {
           <InitiativeControls initiative={props.initiative} sceneTokens={props.tokens} />
         )}
         {tab === "notas" && <NotesPanel />}
-        {tab === "mesa" && <PlayersPanel self={self} players={props.players} />}
+        {tab === "mesa" && (
+          <PlayersPanel
+            self={self}
+            players={props.players}
+            mutedPings={props.mutedPings}
+            onMutePings={props.onMutePings}
+          />
+        )}
         {tab === "fichas" && (
           <>
             <GmSheetsPanel

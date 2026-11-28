@@ -12,6 +12,9 @@ import {
   maxHp,
   type FogState,
   type InitiativeView,
+  PING_GM_MS,
+  type PingReply,
+  type PingRequest,
   type PresenceUser,
   type RollReply,
   type RollRequest,
@@ -31,7 +34,9 @@ import { DiceBar, useDice } from "./DicePanel";
 import { GmPanel } from "./GmPanel";
 import { Icon } from "./icons";
 import { InitiativeBar } from "./InitiativePanel";
-import { MapView } from "./MapView";
+import { MapView, type PointerProps } from "./MapView";
+import { PointerOptionsDialog } from "./PointerOptions";
+import { playPingSound, usePointerSettings, type CursorEntry, type PingEntry } from "./pointers";
 import { TokenCard } from "./TokenCard";
 import {
   PLAYER_TABS,
@@ -93,6 +98,15 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   const [previewId, setPreviewId] = useState<number | null>(null);
   const [playerTab, setPlayerTab] = useState<PlayerTab>(narrow ? "mapa" : "ficha");
   const [tunnel, setTunnel] = useState<TunnelInfo>();
+  const pointerSettings = usePointerSettings();
+  const settingsRef = useRef(pointerSettings);
+  useEffect(() => {
+    settingsRef.current = pointerSettings;
+  }, [pointerSettings]);
+  const [cursors, setCursors] = useState<Record<number, CursorEntry>>({});
+  const [pings, setPings] = useState<PingEntry[]>([]);
+  const [mutedPings, setMutedPings] = useState<number[]>([]);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const { toast, show } = useToast();
   const { refresh: refreshSkills } = useSkillCatalog();
 
@@ -144,6 +158,32 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     s.on("scene:update", (scene) => {
       setActiveScene(scene);
       setRulers([]);
+      setCursors({});
+      setPings([]);
+    });
+    s.on("cursor:move", (point) =>
+      setCursors((current) => ({ ...current, [point.userId]: { point, at: Date.now() } })),
+    );
+    s.on("cursor:gone", (userId) =>
+      setCursors((current) => {
+        if (!(userId in current)) return current;
+        const rest = { ...current };
+        delete rest[userId];
+        return rest;
+      }),
+    );
+    s.on("ping:show", (ping) => {
+      const now = Date.now();
+      // Um ping novo do mesmo jogador substitui o anterior dele.
+      setPings((current) => [
+        ...current.filter((p) => p.userId !== ping.userId && now - p.at < PING_GM_MS),
+        { ...ping, at: now },
+      ]);
+      if (settingsRef.current.seePings && settingsRef.current.pingSound) playPingSound(ping.kind);
+    });
+    s.on("ping:muted", setMutedPings);
+    s.on("disconnect", () => {
+      setCursors({});
     });
     s.on("ruler:update", (userId, ruler) => {
       setRulers((current) => {
@@ -164,6 +204,26 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
 
   const sendRuler = useCallback(
     (line: RulerLine | null) => socketRef.current?.emit("ruler:update", line),
+    [],
+  );
+
+  const sendCursor = useCallback(
+    (sceneId: number, x: number, y: number) =>
+      socketRef.current?.emit("cursor:move", sceneId, x, y),
+    [],
+  );
+  const hideCursor = useCallback(() => socketRef.current?.emit("cursor:hide"), []);
+  const sendPing = useCallback(
+    (request: PingRequest) =>
+      new Promise<PingReply>((resolve) => {
+        const socket = socketRef.current;
+        if (!socket?.connected) return resolve({ ok: false, error: "Sem conexão com a mesa" });
+        socket.emit("ping:send", request, resolve);
+      }),
+    [],
+  );
+  const mutePing = useCallback(
+    (userId: number, muted: boolean) => socketRef.current?.emit("ping:mute", userId, muted),
     [],
   );
 
@@ -239,8 +299,12 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
 
   const userMenu: MenuItem[] = [
     { label: "Mudar meu nome", icon: "note", onSelect: () => setRenaming(true) },
+    { label: "Opções do mapa", icon: "pin", onSelect: () => setOptionsOpen(true) },
     { label: "Sair", icon: "logout", danger: true, onSelect: () => void leave() },
   ];
+  const optionsDialog = optionsOpen ? (
+    <PointerOptionsDialog mobile={narrow} onClose={() => setOptionsOpen(false)} />
+  ) : null;
   const renameDialog = renaming ? (
     <RenameDialog
       name={user.name}
@@ -299,6 +363,17 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     </span>
   );
 
+  const pointerProps: PointerProps = {
+    users: players,
+    cursors,
+    pings,
+    settings: pointerSettings,
+    connected: status === "conectado",
+    onCursor: sendCursor,
+    onCursorHide: hideCursor,
+    onPing: sendPing,
+  };
+
   const map = (
     <MapView
       viewOnly={narrow}
@@ -330,6 +405,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
             )
       }
       onMoveToken={sendTokenMove}
+      pointers={pointerProps}
       onRuler={outsideActive ? noRuler : sendRuler}
       onLeavePreview={() => setPreviewId(null)}
       turnTokenId={turnTokenId}
@@ -439,6 +515,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
         </nav>
         {toast}
         {renameDialog}
+        {optionsDialog}
       </div>
     );
   }
@@ -474,6 +551,13 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
         {user.isGm ? (
           <>
             <span className="who">{user.name}</span>
+            <IconButton
+              icon="pin"
+              label="Opções do mapa"
+              variant="ghost"
+              size="sm"
+              onClick={() => setOptionsOpen(true)}
+            />
             <IconButton
               icon="logout"
               label="Sair"
@@ -529,6 +613,8 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
               onTokenRemove={removeToken}
               tunnel={tunnel}
               onCopyLink={() => void copyLink()}
+              mutedPings={mutedPings}
+              onMutePings={mutePing}
             />
           ) : (
             <>
@@ -547,6 +633,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       </div>
       {toast}
       {renameDialog}
+      {optionsDialog}
     </div>
   );
 }
