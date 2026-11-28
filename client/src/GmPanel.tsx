@@ -21,6 +21,7 @@ import { type Dice } from "./DicePanel";
 import { FogPanel } from "./FogPanel";
 import { InitiativeControls } from "./InitiativePanel";
 import { NotesPanel } from "./NotesPanel";
+import { SkillsPanel } from "./SkillsPanel";
 import { NpcPanel } from "./NpcPanel";
 import { PlayersPanel } from "./PlayersPanel";
 import { ScenesPanel } from "./ScenesPanel";
@@ -55,7 +56,7 @@ interface Props {
   onCopyLink: () => void;
 }
 
-type GmTab = "cena" | "tokens" | "combate" | "notas" | "mesa" | "fichas" | "historico";
+type GmTab = "cena" | "tokens" | "combate" | "notas" | "mesa" | "fichas" | "skills" | "historico";
 const TABS: TabItem<GmTab>[] = [
   { key: "cena", label: "Cena", icon: "map" },
   { key: "tokens", label: "Tokens", icon: "dice" },
@@ -63,6 +64,7 @@ const TABS: TabItem<GmTab>[] = [
   { key: "notas", label: "Notas", icon: "note" },
   { key: "mesa", label: "Mesa", icon: "users" },
   { key: "fichas", label: "Fichas", icon: "sheet" },
+  { key: "skills", label: "Skills", icon: "shield" },
   { key: "historico", label: "Histórico", icon: "clock" },
 ];
 
@@ -173,6 +175,7 @@ export function GmPanel(props: Props) {
             <ErrorText>{sheetsError}</ErrorText>
           </>
         )}
+        {tab === "skills" && <SkillsPanel />}
         {tab === "historico" && <HistoryPanel rolls={props.rolls} selfId={self.id} isGm />}
       </div>
       {openSheet && (

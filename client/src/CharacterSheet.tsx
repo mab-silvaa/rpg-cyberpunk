@@ -28,6 +28,8 @@ interface Props {
 }
 
 import { Icon, type IconName } from "./icons";
+import { useSkillCatalog } from "./skillCatalog";
+import { SkillPicker } from "./SkillPicker";
 import { Badge, Button, ErrorText, IconButton } from "./ui";
 
 type SaveState = "salvo" | "salvando" | "erro";
@@ -70,6 +72,8 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState<SaveState>("salvo");
   const [message, setMessage] = useState<string>();
+  const [openDesc, setOpenDesc] = useState<string | null>(null);
+  const { isGm, find: findListed } = useSkillCatalog();
   const pending = useRef<Partial<CharacterData>>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -146,86 +150,113 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
     edit(key, data[key].filter((_, j) => j !== i) as CharacterData[K]);
 
   const half = Math.ceil(data.skills.length / 2);
-  const skillRow = (skill: SkillEntry, i: number) => (
-    <div className="p-skill" key={i}>
-      <span className="p-cell grow">
-        <input
-          aria-label="Nome da skill"
-          value={skill.name}
-          maxLength={40}
-          disabled={ro}
-          onChange={(e) => updateSkill(i, { name: e.target.value })}
-        />
-      </span>
-      <span className="p-cell stat">
-        <select
-          aria-label="STAT da skill"
-          value={skill.stat}
-          disabled={ro}
-          onChange={(e) => updateSkill(i, { stat: e.target.value as StatKey })}
-        >
-          {STAT_KEYS.map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-      </span>
-      <span className="p-level">
-        <button
-          type="button"
-          className="p-step only-mobile"
-          aria-label={`Diminuir nível de ${skill.name}`}
-          disabled={ro || skill.level <= 0}
-          onClick={() => updateSkill(i, { level: skill.level - 1 })}
-        >
-          <Icon name="minus" size={16} />
-        </button>
-        <span className="p-cell lvl">
-          <input
-            aria-label="Nível da skill"
-            type="number"
-            min={0}
-            max={CHARACTER_LIMITS.skillLevel}
-            value={skill.level}
-            disabled={ro}
-            onChange={(e) => updateSkill(i, { level: Math.trunc(Number(e.target.value)) || 0 })}
-          />
-        </span>
-        <button
-          type="button"
-          className="p-step only-mobile"
-          aria-label={`Aumentar nível de ${skill.name}`}
-          disabled={ro || skill.level >= CHARACTER_LIMITS.skillLevel}
-          onClick={() => updateSkill(i, { level: skill.level + 1 })}
-        >
-          <Icon name="plus" size={16} />
-        </button>
-      </span>
-      <b className="p-total">{total(skill)}</b>
-      <span className="p-actions">
-        <IconButton
-          icon="dice"
-          size="sm"
-          variant="ghost"
-          label={`Rolar ${skill.name || "skill"}`}
-          onClick={() => roll(checkExpression(total(skill)), skill.name)}
-        />
-        {!ro && (
-          <IconButton
-            icon="trash"
-            size="sm"
-            variant="ghost"
-            label={`Tirar ${skill.name || "skill"}`}
-            onClick={() =>
-              edit(
-                "skills",
-                data.skills.filter((_, j) => j !== i),
-              )
-            }
-          />
+  const skillRow = (skill: SkillEntry, i: number) => {
+    const listed = findListed(skill.name);
+    const key = skill.name.toLowerCase();
+    const freeEdit = isGm && !ro;
+    return (
+      <div key={i}>
+        <div className="p-skill">
+          <span className="p-cell grow">
+            {freeEdit ? (
+              <input
+                aria-label="Nome da skill"
+                value={skill.name}
+                maxLength={40}
+                onChange={(e) => updateSkill(i, { name: e.target.value })}
+              />
+            ) : (
+              <span className="skill-name" aria-label="Nome da skill">
+                {skill.name}
+              </span>
+            )}
+          </span>
+          {!listed && <Badge tone="muted">Personalizada</Badge>}
+          {listed && (
+            <IconButton
+              icon="eye"
+              size="sm"
+              variant="ghost"
+              label={`Ver o que ${skill.name} faz`}
+              onClick={() => setOpenDesc(openDesc === key ? null : key)}
+            />
+          )}
+          <span className="p-cell stat">
+            <select
+              aria-label="STAT da skill"
+              value={skill.stat}
+              disabled={!freeEdit}
+              onChange={(e) => updateSkill(i, { stat: e.target.value as StatKey })}
+            >
+              {STAT_KEYS.map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          </span>
+          <span className="p-level">
+            <button
+              type="button"
+              className="p-step only-mobile"
+              aria-label={`Diminuir nível de ${skill.name}`}
+              disabled={ro || skill.level <= 0}
+              onClick={() => updateSkill(i, { level: skill.level - 1 })}
+            >
+              <Icon name="minus" size={16} />
+            </button>
+            <span className="p-cell lvl">
+              <input
+                aria-label="Nível da skill"
+                type="number"
+                min={0}
+                max={CHARACTER_LIMITS.skillLevel}
+                value={skill.level}
+                disabled={ro}
+                onChange={(e) => updateSkill(i, { level: Math.trunc(Number(e.target.value)) || 0 })}
+              />
+            </span>
+            <button
+              type="button"
+              className="p-step only-mobile"
+              aria-label={`Aumentar nível de ${skill.name}`}
+              disabled={ro || skill.level >= CHARACTER_LIMITS.skillLevel}
+              onClick={() => updateSkill(i, { level: skill.level + 1 })}
+            >
+              <Icon name="plus" size={16} />
+            </button>
+          </span>
+          <b className="p-total">{total(skill)}</b>
+          <span className="p-actions">
+            <IconButton
+              icon="dice"
+              size="sm"
+              variant="ghost"
+              label={`Rolar ${skill.name || "skill"}`}
+              onClick={() => roll(checkExpression(total(skill)), skill.name)}
+            />
+            {!ro && (
+              <IconButton
+                icon="trash"
+                size="sm"
+                variant="ghost"
+                label={`Tirar ${skill.name || "skill"}`}
+                onClick={() =>
+                  edit(
+                    "skills",
+                    data.skills.filter((_, j) => j !== i),
+                  )
+                }
+              />
+            )}
+          </span>
+        </div>
+        {listed && openDesc === key && (
+          <p className="details skill-desc">
+            {listed.description || "O mestre ainda não escreveu a descrição."}
+          </p>
         )}
-      </span>
-    </div>
-  );
+      </div>
+    );
+  };
   const skillHead = (
     <div className="p-skill p-head">
       <span className="grow">Skill</span>
@@ -524,18 +555,37 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
           </div>
           {!ro && (
             <div className="p-add">
-              <Button
-                size="sm"
-                icon="plus"
-                onClick={() =>
-                  edit("skills", [...data.skills, { name: "Nova skill", stat: "INT", level: 0 }])
+              <SkillPicker
+                have={data.skills}
+                onAdd={(listed) =>
+                  edit(
+                    "skills",
+                    [...data.skills, { name: listed.name, stat: listed.stat, level: 0 }].slice(
+                      0,
+                      CHARACTER_LIMITS.skills,
+                    ),
+                  )
                 }
-              >
-                Nova skill
-              </Button>
-              <Button size="sm" onClick={addDefaultSkills}>
-                Acrescentar as skills do jogo
-              </Button>
+              />
+              {isGm && (
+                <>
+                  <Button
+                    size="sm"
+                    icon="plus"
+                    onClick={() =>
+                      edit("skills", [
+                        ...data.skills,
+                        { name: "Nova skill", stat: "INT", level: 0 },
+                      ])
+                    }
+                  >
+                    Nova skill (fora do catálogo)
+                  </Button>
+                  <Button size="sm" onClick={addDefaultSkills}>
+                    Acrescentar as skills do jogo
+                  </Button>
+                </>
+              )}
             </div>
           )}
 

@@ -39,3 +39,12 @@ Aplicadas no código:
 7. **Painel do jogador no PC:** o design mostra só Ficha e Histórico. A lista "Na mesa" e os botões de teste/dano saíram do PC (continuam no celular, aba Mesa; as rolagens seguem pela barra de dados).
 8. **Erro do histórico** ("Tentar de novo"): o histórico vem do socket, sem chamada que falhe.
 9. **Nomes antigos:** quem já tinha nome com 1 caractere ou mais de 24 não consegue entrar de novo com ele; é só escolher um novo.
+
+## Catálogo de skills (peças que faltam no design)
+
+O catálogo de skills foi montado só com peças que já existem (`Panel`, `Button`, `MoreMenu`, `TextField`, `SelectField`, `TextArea`, `Alert`, `Badge`, `IconButton`, linhas de lista). Para pedir ao Claude Design:
+
+1. **Seletor de skill com busca e descrição**: hoje é um `<select>` nativo com grupos e a descrição aparece num texto abaixo. Falta uma lista pesquisável, com a descrição ao lado ou num painel ao focar cada item.
+2. **Dica de descrição na linha da skill**: hoje o ícone de olho abre a descrição embaixo da linha. Falta um ícone de "info" e um balão (tooltip/popover) para o PC e o celular.
+3. **Selo "Personalizada"**: usei `Badge` neutro para skill que não está no catálogo; falta decidir o visual (e se o mestre vê um "converter para o catálogo").
+4. **Tela de gestão do catálogo**: hoje é lista + formulário embaixo, na aba "Skills" do painel do mestre (ícone `shield` provisório). Falta o design da aba (ícone, busca, filtro por grupo, ordenação) e da importação/exportação (arrastar o arquivo, resumo do que entrou).

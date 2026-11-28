@@ -226,7 +226,21 @@ try {
   await gm.getByRole("button", { name: "Zeta", exact: true }).waitFor();
 
   log("Ficha: arma com skill escolhida na lista, ROF e notas ficam salvos");
-  await player.getByRole("button", { name: "Acrescentar as skills do jogo" }).click();
+  // O catálogo nasce vazio: o mestre acrescenta as skills do jogo e o jogador escolhe uma.
+  await api(gm, "POST", "/api/skills/import-defaults");
+  await api(
+    gm,
+    "PATCH",
+    `/api/skills/${(await api(gm, "GET", "/api/skills")).find((x) => x.name === "Handgun").id}`,
+    {
+      description: "Tiros com pistola.",
+    },
+  );
+  await player
+    .getByLabel("Escolher uma skill do catálogo")
+    .selectOption({ label: "Handgun (REF)" });
+  await player.getByText("Tiros com pistola.").waitFor();
+  await player.getByRole("button", { name: "Adicionar skill" }).click();
   await player.getByRole("button", { name: "Nova arma" }).click();
   await player.getByLabel("Skill da arma").selectOption({ index: 1 });
   await player.getByLabel("ROF").fill("2");
@@ -241,6 +255,18 @@ try {
       .find((w) => w.notes === "Silenciador" && w.rof === 2);
   }
   check(weapon && weapon.rof === 2 && weapon.skill !== "", "arma salva com skill, ROF e notas");
+
+  log("Mestre cria uma skill no catálogo pela tela");
+  await gm.getByRole("tab", { name: "Skills" }).click();
+  await gm.getByRole("button", { name: "Nova skill" }).click();
+  await gm.getByLabel("Nome da skill").fill("Hackear drones");
+  await gm.getByLabel("O que a skill faz").fill("Invadir drones de segurança.");
+  await gm.getByRole("button", { name: "Criar skill" }).click();
+  await gm.getByText("Skill salva").waitFor();
+  await player
+    .getByLabel("Escolher uma skill do catálogo")
+    .selectOption({ label: "Hackear drones (INT)" });
+  await player.getByText("Invadir drones de segurança.").waitFor();
 
   log("Filtros em grupo: o mestre troca o filtro das fichas");
   await gm.getByRole("tab", { name: "Fichas" }).click();

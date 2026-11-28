@@ -2,14 +2,17 @@ import type { Express, NextFunction, Request, Response } from "express";
 import type Database from "better-sqlite3";
 import {
   maxHp,
+  sameSkillName,
   sanitizeCharacter,
   type ApiError,
   type CharacterData,
   type CharacterReply,
   type CharacterView,
+  type SkillEntry,
   type User,
 } from "@vtt/shared";
 import type { VttServer, VttSocket } from "./app.js";
+import type { SkillCatalog } from "./skills.js";
 import type { Users } from "./users.js";
 
 interface Row {
@@ -53,6 +56,7 @@ export class Characters {
   constructor(
     private db: Database.Database,
     private users: Users,
+    private catalog?: SkillCatalog,
   ) {}
 
   list(): CharacterView[] {
@@ -86,14 +90,39 @@ export class Characters {
     return this.byId(Number(result.lastInsertRowid))!;
   }
 
-  /** Aplica os campos enviados por cima da ficha e grava o resultado já validado. */
-  patch(id: number, patch: unknown): CharacterView | null {
+  /**
+   * Skills que o jogador pode ter: as do catálogo (nome e STAT vêm do catálogo; ele só define o
+   * nível) e as que a ficha já tinha (personalizadas, até o mestre converter). Nada novo fora disso.
+   */
+  private restrictSkills(skills: SkillEntry[], before: SkillEntry[]): SkillEntry[] {
+    const out: SkillEntry[] = [];
+    for (const skill of skills) {
+      if (out.some((s) => sameSkillName(s.name, skill.name))) continue;
+      const listed = this.catalog?.byName(skill.name);
+      if (listed) {
+        out.push({ name: listed.name, stat: listed.stat, level: skill.level });
+        continue;
+      }
+      const had = before.find((s) => sameSkillName(s.name, skill.name));
+      if (had) out.push({ name: had.name, stat: had.stat, level: skill.level });
+    }
+    return out;
+  }
+
+  /**
+   * Aplica os campos enviados por cima da ficha e grava o resultado já validado. Quem não é o
+   * mestre só escolhe skills do catálogo.
+   */
+  patch(id: number, patch: unknown, asGm = true): CharacterView | null {
     const current = this.byId(id);
     if (!current) return null;
     const incoming = (patch && typeof patch === "object" ? patch : {}) as Record<string, unknown>;
     const merged: Record<string, unknown> = { ...current.data };
     for (const key of PATCHABLE) if (key in incoming) merged[key] = incoming[key];
     const data = sanitizeCharacter(merged);
+    if (!asGm && this.catalog && "skills" in incoming) {
+      data.skills = this.restrictSkills(data.skills, current.data.skills);
+    }
     this.db
       .prepare("UPDATE characters SET data = ?, updated_at = datetime('now') WHERE id = ?")
       .run(JSON.stringify(data), id);
@@ -219,7 +248,7 @@ export function registerCharacterSocket(
     if (!current || (!user.isGm && current.ownerId !== user.id)) {
       return reply({ ok: false, error: "Você não pode editar essa ficha" });
     }
-    const updated = characters.patch(id, patch);
+    const updated = characters.patch(id, patch, user.isGm);
     if (!updated) return reply({ ok: false, error: "Ficha não encontrada" });
     reply({ ok: true, character: updated });
     hub.update(updated, socket.id);

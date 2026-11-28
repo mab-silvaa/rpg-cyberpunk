@@ -40,6 +40,7 @@ import {
 } from "./characters.js";
 import { Initiative, registerInitiativeRoutes } from "./initiative.js";
 import { Notes, registerNoteRoutes } from "./notes.js";
+import { SkillCatalog, registerSkillRoutes } from "./skills.js";
 import { registerDiceSocket, Rolls } from "./dice.js";
 import { Fog, registerFogRoutes } from "./fog.js";
 import { registerTokenRoutes, registerTokenSocket, TokenHub, Tokens } from "./tokens.js";
@@ -76,7 +77,9 @@ export function createApp(config: Config, db: Database.Database): AppContext {
   const smallJson = express.json({ limit: "10kb" });
   const bigJson = express.json({ limit: "200kb" });
   app.use((req, res, next) =>
-    (req.path.startsWith("/api/notes") || req.path.startsWith("/api/characters")
+    (req.path.startsWith("/api/notes") ||
+      req.path.startsWith("/api/characters") ||
+      req.path.startsWith("/api/skills")
       ? bigJson
       : smallJson)(req, res, next),
   );
@@ -115,7 +118,8 @@ export function createApp(config: Config, db: Database.Database): AppContext {
   const rolls = new Rolls(db);
   const initiative = new Initiative(db, (tokenId) => tokens.byId(tokenId)?.defeated ?? false);
   const notes = new Notes(db);
-  const characters = new Characters(db, users);
+  const skillCatalog = new SkillCatalog(db);
+  const characters = new Characters(db, users, skillCatalog);
   const tokens = new Tokens(db, images, scenes, users, fog);
   // Uploads que o mestre enviou e nunca usou numa cena não ficam para sempre.
   images.sweepOrphans(24 * 60 * 60 * 1000);
@@ -273,6 +277,13 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     tokenIdsOf: (id) => tokens.byCharacter(id).map((t) => t.id),
   });
   registerNoteRoutes({ app, notes, requireGm });
+  registerSkillRoutes({
+    app,
+    catalog: skillCatalog,
+    requireUser,
+    requireGm,
+    onChanged: () => io.emit("skills:changed"),
+  });
   const broadcastInitiative = (): void => {
     io.to("gm").emit("initiative:set", initiative.view(true));
     io.to("players").emit("initiative:set", initiative.view(false));

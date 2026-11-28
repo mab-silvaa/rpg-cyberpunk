@@ -3,6 +3,7 @@ import type { User } from "@vtt/shared";
 import { api } from "./api";
 import { Home } from "./Home";
 import { Login } from "./Login";
+import { SkillCatalogProvider } from "./skillCatalog";
 import { ConfirmProvider } from "./ui";
 
 /** undefined = ainda verificando a sessão; null = sem sessão. */
@@ -18,7 +19,13 @@ export function App() {
   if (user === undefined) return null;
   return (
     <ConfirmProvider>
-      {user ? <Home user={user} onLogout={logout} /> : <Login onLogin={setUser} />}
+      {user ? (
+        <SkillCatalogProvider isGm={user.isGm}>
+          <Home user={user} onLogout={logout} />
+        </SkillCatalogProvider>
+      ) : (
+        <Login onLogin={setUser} />
+      )}
     </ConfirmProvider>
   );
 }
