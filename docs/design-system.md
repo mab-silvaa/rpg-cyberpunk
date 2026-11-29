@@ -56,6 +56,7 @@ Como usar a lista:
   - **Formas de token:** círculo (jogador), hexágono (NPC), quadrado, losango e triângulo. Falta desenhar e aprovar as formas, o seletor com ícones no formulário do token e como ficam, em **cada forma**, o anel hostil (hoje é sempre redondo), a foto, as iniciais, o selo de derrotado, o anel de seleção, a etiqueta, a pilha de tokens e a foto de 96 px do cartão (hoje só vira hexágono para o hexágono).
   - **Paleta de cores do token:** além das cores originais, entraram vermelho, magenta, menta e cinza (tiradas dos tokens `danger`, `gm`, `ok` e texto suave). Falta o Design aprovar a paleta completa e dizer quais combinam com o anel hostil e com o selo do mestre.
   - **Menu lateral minimizável:** alça na borda do menu (hoje um botão de seta no fim da barra de cima, ícone `chevl` novo) e a versão recolhida em **trilho de ícones**. Ver também o item **k**, que muda esta região.
+
 ### Notas e fog
 
 - [ ] **h. Modal central de notas com blur no fundo e barra de ferramentas de texto**
