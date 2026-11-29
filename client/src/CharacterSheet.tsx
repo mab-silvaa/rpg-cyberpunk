@@ -33,7 +33,7 @@ import { Icon, type IconName } from "./icons";
 import { useSkillCatalog } from "./skillCatalog";
 import { InfoTip } from "./InfoTip";
 import { SkillPicker } from "./SkillPicker";
-import { Badge, Button, ErrorText, IconButton, Tabs, type TabItem } from "./ui";
+import { Badge, Button, ErrorText, IconButton, Tabs, TextField, type TabItem } from "./ui";
 
 type SheetTab = "ficha" | "cyberware" | "armas" | "equipamento";
 
@@ -167,22 +167,20 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
     const freeEdit = isGm && !ro && !removed;
     const frozen = ro || removed;
     return (
-      <div key={i}>
-        <div className={`p-skill${removed ? " removed" : ""}`}>
-          <span className="p-cell grow">
-            {freeEdit ? (
-              <input
-                aria-label="Nome da skill"
-                value={skill.name}
-                maxLength={40}
-                onChange={(e) => updateSkill(i, { name: e.target.value })}
-              />
-            ) : (
-              <span className="skill-name" aria-label="Nome da skill">
-                {skill.name}
-              </span>
-            )}
-          </span>
+      <div key={i} className={`fh-skill${removed ? " removed" : ""}`}>
+        <span className="fh-skill-name">
+          {freeEdit ? (
+            <input
+              aria-label="Nome da skill"
+              value={skill.name}
+              maxLength={40}
+              onChange={(e) => updateSkill(i, { name: e.target.value })}
+            />
+          ) : (
+            <span className="skill-name" aria-label="Nome da skill">
+              {skill.name}
+            </span>
+          )}
           {!listed && (
             <Badge tone="gm" icon="brush">
               Personalizada
@@ -200,11 +198,12 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
                 : listed.description || "O mestre ainda não escreveu a descrição."}
             </InfoTip>
           )}
-          <span className="p-cell stat">
+        </span>
+        {freeEdit ? (
+          <span className="fh-chip">
             <select
               aria-label="STAT da skill"
               value={skill.stat}
-              disabled={!freeEdit}
               onChange={(e) => updateSkill(i, { stat: e.target.value as StatKey })}
             >
               {STAT_KEYS.map((k) => (
@@ -212,75 +211,62 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
               ))}
             </select>
           </span>
-          <span className="p-level">
-            <button
-              type="button"
-              className="p-step only-mobile"
-              aria-label={`Diminuir nível de ${skill.name}`}
-              disabled={frozen || skill.level <= 0}
-              onClick={() => updateSkill(i, { level: skill.level - 1 })}
-            >
-              <Icon name="minus" size={16} />
-            </button>
-            <span className="p-cell lvl">
-              <input
-                aria-label="Nível da skill"
-                type="number"
-                min={0}
-                max={CHARACTER_LIMITS.skillLevel}
-                value={skill.level}
-                disabled={frozen}
-                onChange={(e) => updateSkill(i, { level: Math.trunc(Number(e.target.value)) || 0 })}
-              />
-            </span>
-            <button
-              type="button"
-              className="p-step only-mobile"
-              aria-label={`Aumentar nível de ${skill.name}`}
-              disabled={frozen || skill.level >= CHARACTER_LIMITS.skillLevel}
-              onClick={() => updateSkill(i, { level: skill.level + 1 })}
-            >
-              <Icon name="plus" size={16} />
-            </button>
+        ) : (
+          <span className="fh-chip" title="STAT da skill">
+            {skill.stat}
           </span>
-          <b className="p-total">{total(skill)}</b>
-          <span className="p-actions">
+        )}
+        <span className="fh-level">
+          <StepButton
+            dir="minus"
+            label={`Diminuir nível de ${skill.name}`}
+            disabled={frozen || skill.level <= 0}
+            onClick={() => updateSkill(i, { level: skill.level - 1 })}
+          />
+          <input
+            aria-label="Nível da skill"
+            type="number"
+            min={0}
+            max={CHARACTER_LIMITS.skillLevel}
+            value={skill.level}
+            disabled={frozen}
+            onChange={(e) => updateSkill(i, { level: Math.trunc(Number(e.target.value)) || 0 })}
+          />
+          <StepButton
+            dir="plus"
+            label={`Aumentar nível de ${skill.name}`}
+            disabled={frozen || skill.level >= CHARACTER_LIMITS.skillLevel}
+            onClick={() => updateSkill(i, { level: skill.level + 1 })}
+          />
+        </span>
+        <b className="fh-total">{total(skill)}</b>
+        <span className="fh-skill-actions">
+          <IconButton
+            icon="dice"
+            size="sm"
+            variant="ghost"
+            label={`Rolar ${skill.name || "skill"}`}
+            disabled={removed}
+            onClick={() => roll(checkExpression(total(skill)), skill.name)}
+          />
+          {!ro && (
             <IconButton
-              icon="dice"
+              icon="trash"
               size="sm"
               variant="ghost"
-              label={`Rolar ${skill.name || "skill"}`}
-              disabled={removed}
-              onClick={() => roll(checkExpression(total(skill)), skill.name)}
+              label={`Tirar ${skill.name || "skill"}`}
+              onClick={() =>
+                edit(
+                  "skills",
+                  data.skills.filter((_, j) => j !== i),
+                )
+              }
             />
-            {!ro && (
-              <IconButton
-                icon="trash"
-                size="sm"
-                variant="ghost"
-                label={`Tirar ${skill.name || "skill"}`}
-                onClick={() =>
-                  edit(
-                    "skills",
-                    data.skills.filter((_, j) => j !== i),
-                  )
-                }
-              />
-            )}
-          </span>
-        </div>
+          )}
+        </span>
       </div>
     );
   };
-  const skillHead = (
-    <div className="p-skill p-head">
-      <span className="grow">Skill</span>
-      <span className="stat">STAT</span>
-      <span className="p-level">Nív.</span>
-      <span className="p-total">Total</span>
-      <span className="p-actions" />
-    </div>
-  );
 
   return (
     <div className="paper">
@@ -340,43 +326,53 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
       )}
 
       {tab === "ficha" && (
-        <div role="tabpanel" aria-label="Ficha">
-          <div className="p-grid id">
-            <Box label="Nome" className="span2">
+        <div className="fh" role="tabpanel" aria-label="Ficha">
+          <div className="fh-id">
+            <span className="fh-avatar" aria-hidden="true">
+              {initialsOf(data.handle)}
+            </span>
+            <div className="fh-who">
               <input
+                className="fh-name"
+                aria-label="Nome"
+                placeholder="Nome"
                 value={data.handle}
                 maxLength={40}
                 disabled={ro}
                 onChange={(e) => edit("handle", e.target.value)}
               />
-            </Box>
-            <Box label="Role" className="span2">
-              <input
-                value={data.role}
-                maxLength={40}
-                disabled={ro}
-                onChange={(e) => edit("role", e.target.value)}
-              />
-            </Box>
-            <Box label="Rank">
-              <NumInput
-                value={data.rank}
-                min={0}
-                max={10}
-                disabled={ro}
-                onValue={(n) => edit("rank", n)}
-              />
-            </Box>
-            <div className="p-box p-roll">
+              <div className="fh-sub">
+                <TextField
+                  label="Role"
+                  value={data.role}
+                  maxLength={40}
+                  disabled={ro}
+                  onChange={(e) => edit("role", e.target.value)}
+                />
+                <TextField
+                  label="Rank"
+                  type="number"
+                  mono
+                  min={0}
+                  max={10}
+                  value={data.rank}
+                  disabled={ro}
+                  onChange={(e) => edit("rank", Math.trunc(Number(e.target.value)) || 0)}
+                />
+              </div>
+            </div>
+            <div className="fh-actions">
               <Button
-                size="sm"
+                variant="primary"
                 icon="dice"
+                title="Rola 1d10 + REF"
                 onClick={() => roll(`1d10+${data.stats.REF}`, "Iniciativa")}
               >
-                Iniciativa 1d10+REF
+                Iniciativa
               </Button>
               <Button
-                size="sm"
+                variant="danger"
+                title={`Rola 1d10 e precisa tirar menos que ${deathSave(data)}`}
                 onClick={() =>
                   roll("1d10", `Death Save (precisa tirar menos que ${deathSave(data)})`)
                 }
@@ -386,95 +382,100 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
             </div>
           </div>
 
-          <div className="p-grid stats">
-            {STAT_KEYS.map((key: StatKey) => (
-              <Box label={key} key={key} big>
-                <input
-                  type="number"
-                  min={0}
-                  max={CHARACTER_LIMITS.stat}
-                  disabled={ro}
-                  value={data.stats[key]}
-                  onChange={(e) =>
-                    edit("stats", { ...data.stats, [key]: Math.trunc(Number(e.target.value)) || 0 })
+          <section className="fh-sec" aria-label="Atributos">
+            <SectionHead title="Atributos" />
+            <div className="fh-stats">
+              {STAT_KEYS.map((key: StatKey) => (
+                <label className="fh-stat" key={key}>
+                  <span>{key}</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={CHARACTER_LIMITS.stat}
+                    disabled={ro}
+                    value={data.stats[key]}
+                    onChange={(e) =>
+                      edit("stats", {
+                        ...data.stats,
+                        [key]: Math.trunc(Number(e.target.value)) || 0,
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+          </section>
+
+          <VitalsBlock data={data} readOnly={ro} edit={edit} />
+
+          <section className="fh-sec" aria-label="Skills">
+            <SectionHead title="Skills" count={data.skills.length}>
+              {!ro && isGm && (
+                <>
+                  <Button
+                    size="sm"
+                    icon="plus"
+                    aria-label="Nova skill, fora do catálogo"
+                    onClick={() =>
+                      edit("skills", [
+                        ...data.skills,
+                        { name: "Nova skill", stat: "INT", level: 0 },
+                      ])
+                    }
+                  >
+                    Nova
+                  </Button>
+                  <Button
+                    size="sm"
+                    title="Acrescentar as skills do jogo que faltam"
+                    onClick={addDefaultSkills}
+                  >
+                    Skills do jogo
+                  </Button>
+                </>
+              )}
+            </SectionHead>
+            {!ro && (
+              <div className="fh-picker">
+                <SkillPicker
+                  have={data.skills}
+                  onAdd={(listed) =>
+                    edit(
+                      "skills",
+                      [...data.skills, { name: listed.name, stat: listed.stat, level: 0 }].slice(
+                        0,
+                        CHARACTER_LIMITS.skills,
+                      ),
+                    )
                   }
                 />
-              </Box>
-            ))}
-          </div>
-
-          <div className="p-cols">
-            <div className="p-col">
-              <VitalsBlock data={data} readOnly={ro} edit={edit} />
-            </div>
-
-            <div className="p-col">
-              <div className="p-strip-row">
-                <h4 className="p-strip">Skills</h4>
-                {!ro && (
-                  <div className="p-strip-actions">
-                    <SkillPicker
-                      have={data.skills}
-                      onAdd={(listed) =>
-                        edit(
-                          "skills",
-                          [
-                            ...data.skills,
-                            { name: listed.name, stat: listed.stat, level: 0 },
-                          ].slice(0, CHARACTER_LIMITS.skills),
-                        )
-                      }
-                    />
-                    {isGm && (
-                      <>
-                        <Button
-                          size="sm"
-                          icon="plus"
-                          onClick={() =>
-                            edit("skills", [
-                              ...data.skills,
-                              { name: "Nova skill", stat: "INT", level: 0 },
-                            ])
-                          }
-                        >
-                          Nova skill (fora do catálogo)
-                        </Button>
-                        <Button size="sm" onClick={addDefaultSkills}>
-                          Acrescentar as skills do jogo
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                )}
               </div>
-              <div className="p-table">
-                {skillHead}
-                {data.skills.map((skill, i) => skillRow(skill, i))}
-              </div>
-            </div>
-          </div>
+            )}
+            {data.skills.length === 0 ? (
+              <p className="details">Nenhuma skill na ficha ainda.</p>
+            ) : (
+              <div className="fh-table">{data.skills.map((skill, i) => skillRow(skill, i))}</div>
+            )}
+          </section>
 
-          <h4 className="p-strip">História e notas</h4>
-          <div className="p-grid story">
-            <Box label="Lifepath" area>
-              <textarea
-                rows={6}
-                maxLength={CHARACTER_LIMITS.textLong}
+          <section className="fh-sec" aria-label="História">
+            <SectionHead title="História" />
+            <div className="fh-table">
+              <Fold
+                label="Lifepath"
                 value={data.lifepath}
                 disabled={ro}
-                onChange={(e) => edit("lifepath", e.target.value)}
+                onValue={(v) => edit("lifepath", v)}
               />
-            </Box>
-            <Box label="Notas" area>
-              <textarea
-                rows={6}
-                maxLength={CHARACTER_LIMITS.textLong}
+              <Fold
+                label="Notas"
                 value={data.notes}
                 disabled={ro}
-                onChange={(e) => edit("notes", e.target.value)}
+                onValue={(v) => edit("notes", v)}
               />
-            </Box>
-          </div>
+            </div>
+          </section>
         </div>
       )}
 
@@ -846,28 +847,79 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
   );
 }
 
-function NumInput({
+/** Cabeçalho de seção (prancha 21): marca, título, contador, linha fina e a ação na ponta direita. */
+function SectionHead({
+  title,
+  count,
+  children,
+}: {
+  title: string;
+  count?: number;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="fh-head">
+      <i className="fh-mark" aria-hidden="true" />
+      <h4 className="fh-title">{title}</h4>
+      {count !== undefined && <Badge>{count}</Badge>}
+      <span className="fh-rule" />
+      {children}
+    </div>
+  );
+}
+
+/** Iniciais para o bloco de identificação: a primeira letra de até duas palavras do nome. */
+function initialsOf(handle: string): string {
+  const letters = handle
+    .split(/\s+/)
+    .map((w) => w.match(/\p{L}/u)?.[0] ?? "")
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("");
+  return (letters || "?").toUpperCase();
+}
+
+/** Linha que abre e fecha (prancha 21, "História"): rótulo, prévia e, aberta, o campo de texto. */
+function Fold({
+  label,
   value,
-  min,
-  max,
   disabled,
   onValue,
 }: {
-  value: number;
-  min: number;
-  max: number;
+  label: string;
+  value: string;
   disabled: boolean;
-  onValue: (n: number) => void;
+  onValue: (v: string) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const preview = value.trim().split("\n")[0];
   return (
-    <input
-      type="number"
-      min={min}
-      max={max}
-      value={value}
-      disabled={disabled}
-      onChange={(e) => onValue(Math.trunc(Number(e.target.value)) || 0)}
-    />
+    <div className={`fh-fold${open ? " open" : ""}`}>
+      <button
+        type="button"
+        className="fh-fold-head"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Icon name="chevr" size={16} />
+        <span className="t-label">{label}</span>
+        <span className={`fh-fold-preview${preview ? "" : " empty"}`}>
+          {preview || (disabled ? "Vazio" : "Toque para escrever")}
+        </span>
+      </button>
+      {open && (
+        <div className="field fh-fold-body">
+          <textarea
+            aria-label={label}
+            rows={6}
+            maxLength={CHARACTER_LIMITS.textLong}
+            value={value}
+            disabled={disabled}
+            onChange={(e) => onValue(e.target.value)}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -954,17 +1006,14 @@ function VitalsBlock({
   const emp = Math.floor(data.humanityCurrent / 10);
   const ro = readOnly;
   return (
-    <section className="vt" aria-label="Vitais e armadura">
-      <div className="p-strip-row">
-        <h4 className="p-strip">Vitais e armadura</h4>
+    <section className="fh-sec vt" aria-label="Vitais e armadura">
+      <SectionHead title="Vitais">
         {!ro && !editingMax && (
-          <div className="p-strip-actions">
-            <Button size="sm" variant="ghost" icon="note" onClick={() => setEditingMax(true)}>
-              Editar máximos
-            </Button>
-          </div>
+          <Button size="sm" variant="ghost" icon="note" onClick={() => setEditingMax(true)}>
+            Editar máximos
+          </Button>
         )}
-      </div>
+      </SectionHead>
       {editingMax ? (
         <MaxEditor data={data} edit={edit} onClose={() => setEditingMax(false)} />
       ) : (
@@ -1145,9 +1194,15 @@ function MaxEditor({
   const [head, setHead] = useState(data.headSpMax);
   const [body, setBody] = useState(data.bodySpMax);
   const field = (label: string, value: number, set: (n: number) => void, max: number) => (
-    <Box label={label}>
-      <NumInput value={value} min={0} max={max} disabled={false} onValue={set} />
-    </Box>
+    <TextField
+      label={label}
+      type="number"
+      mono
+      min={0}
+      max={max}
+      value={value}
+      onChange={(e) => set(Math.min(max, Math.max(0, Math.trunc(Number(e.target.value)) || 0)))}
+    />
   );
   const save = () => {
     // Igual ao do livro volta a seguir os STATs.
@@ -1163,7 +1218,7 @@ function MaxEditor({
   return (
     <div className="vt-maxes">
       <span className="t-label">Máximos</span>
-      <div className="p-grid vt-max-grid">
+      <div className="vt-max-grid">
         {field("HP máx.", hp, setHp, CHARACTER_LIMITS.hp)}
         {field("Humanity máx.", hum, setHum, 999)}
         {field("Luck máx.", luck, setLuck, CHARACTER_LIMITS.stat)}
@@ -1179,44 +1234,5 @@ function MaxEditor({
         </Button>
       </div>
     </div>
-  );
-}
-
-/** Campo-caixa da folha: o rótulo fica impresso dentro, o valor embaixo. */
-function Box({
-  label,
-  suffix,
-  error,
-  className = "",
-  big,
-  area,
-  readOnly,
-  children,
-}: {
-  label: string;
-  suffix?: string;
-  error?: string;
-  className?: string;
-  big?: boolean;
-  area?: boolean;
-  readOnly?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <label
-      className={`p-box ${className} ${big ? "big" : ""} ${area ? "area" : ""} ${error ? "error" : ""} ${readOnly ? "static" : ""}`}
-    >
-      <span className="t-label">{label}</span>
-      <span className="p-box-in">
-        {children}
-        {suffix && <span className="p-suffix">{suffix}</span>}
-      </span>
-      {error && (
-        <span className="field-msg" role="alert">
-          <Icon name="alert" size={14} />
-          {error}
-        </span>
-      )}
-    </label>
   );
 }
