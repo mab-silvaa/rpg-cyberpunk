@@ -38,6 +38,8 @@ export interface TokenView {
   hp: { current: number; max: number } | null;
   /** Armadura (SP) da ficha ligada. Só de personagens de jogador (e do mestre): NPC nunca vai ao jogador. */
   sp: { head: number; body: number } | null;
+  /** Nota do mestre (prancha 30). Só o mestre recebe; para o jogador vem sempre vazia. */
+  gmNote: string;
 }
 
 /** Campos que o mestre pode definir ao criar ou mudar um token. */
@@ -55,7 +57,11 @@ export interface TokenInput {
   /** Marca ou desfaz o "derrotado" manual (só vale para tokens sem dono). */
   defeated?: boolean;
   characterId?: number | null;
+  gmNote?: string;
 }
+
+/** Nota do mestre no token: até 200 caracteres. */
+export const TOKEN_NOTE_MAX_LENGTH = 200;
 
 /** Movimento de um token. `final` é true ao soltar: só aí o servidor grava a posição. */
 export interface TokenMove {

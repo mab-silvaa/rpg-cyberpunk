@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import {
   DEFAULT_SKILLS,
   SKILL_CATALOG_MAX,
+  SKILL_NAME_MAX_LENGTH,
   parseSkillInput,
   type ApiError,
   type SkillCatalogEntry,
@@ -19,10 +20,13 @@ interface Row {
   stat: StatKey;
   category: string;
   description: string;
+  book: number;
+  removed: number;
   updated_at: string;
 }
 
-const SELECT = "SELECT id, name, stat, category, description, updated_at FROM skill_catalog";
+const SELECT =
+  "SELECT id, name, stat, category, description, book, removed, updated_at FROM skill_catalog";
 
 const toEntry = (row: Row): SkillCatalogEntry => ({
   id: row.id,
@@ -30,6 +34,8 @@ const toEntry = (row: Row): SkillCatalogEntry => ({
   stat: row.stat,
   category: row.category,
   description: row.description,
+  book: row.book === 1,
+  removed: row.removed === 1,
   updatedAt: row.updated_at,
 });
 
@@ -88,8 +94,42 @@ export class SkillCatalog {
     return this.byId(id);
   }
 
+  /** Remove (fica nas fichas, apagada) ou restaura. Skill do livro não sai. */
+  setRemoved(id: number, removed: boolean): boolean {
+    return (
+      this.db
+        .prepare(
+          "UPDATE skill_catalog SET removed = ?, updated_at = datetime('now') WHERE id = ? AND book = 0",
+        )
+        .run(removed ? 1 : 0, id).changes > 0
+    );
+  }
+
+  /** Exclui de vez. */
   delete(id: number): boolean {
-    return this.db.prepare("DELETE FROM skill_catalog WHERE id = ?").run(id).changes > 0;
+    return (
+      this.db.prepare("DELETE FROM skill_catalog WHERE id = ? AND book = 0").run(id).changes > 0
+    );
+  }
+
+  /** Cópia editável ("Duplicar para editar"): mesmo STAT, grupo e descrição, nome com "(cópia)". */
+  duplicate(id: number): SkillCatalogEntry | null | "limit" {
+    const source = this.byId(id);
+    if (!source) return null;
+    if (this.count() >= SKILL_CATALOG_MAX) return "limit";
+    const base = `${source.name} (cópia)`.slice(0, SKILL_NAME_MAX_LENGTH);
+    let name = base;
+    for (let n = 2; this.byName(name); n++) {
+      const suffix = ` (cópia ${n})`;
+      name = `${source.name.slice(0, SKILL_NAME_MAX_LENGTH - suffix.length)}${suffix}`;
+    }
+    const created = this.create({
+      name,
+      stat: source.stat,
+      category: source.category,
+      description: source.description,
+    });
+    return created === "duplicate" ? null : created;
   }
 
   export(): SkillCatalogFile {
@@ -157,16 +197,21 @@ export class SkillCatalog {
     return { added, updated, skipped, skills: this.list() };
   }
 
-  /** Soma ao catálogo os nomes e STATs das skills do jogo (sem descrição). Não mexe no que existe. */
+  /**
+   * Soma ao catálogo os nomes e STATs das skills do jogo (sem descrição), como skills do livro.
+   * Não mexe no que existe.
+   */
   addGameDefaults(): SkillImportResult | { error: string } {
-    const skills = DEFAULT_SKILLS.filter((s) => !this.byName(s.name)).map((s) => ({
-      name: s.name,
-      stat: s.stat,
-    }));
+    const missing = DEFAULT_SKILLS.filter((s) => !this.byName(s.name));
+    const skills = missing.map((s) => ({ name: s.name, stat: s.stat }));
     if (this.count() + skills.length > SKILL_CATALOG_MAX) {
       return { error: `O catálogo aceita até ${SKILL_CATALOG_MAX} skills` };
     }
-    return this.import(skills, "merge");
+    const result = this.import(skills, "merge");
+    if ("error" in result) return result;
+    const mark = this.db.prepare("UPDATE skill_catalog SET book = 1 WHERE name = ?");
+    for (const s of missing) mark.run(s.name);
+    return { ...result, skills: this.list() };
   }
 }
 
@@ -184,12 +229,16 @@ export function registerSkillRoutes(deps: {
   requireGm: Middleware;
   /** Avisa todo mundo que o catálogo mudou. */
   onChanged: () => void;
+  /** Quantas fichas têm uma skill com esse nome (para "Restaurar" e "Excluir de vez"). */
+  usageOf?: (name: string) => number;
 }): void {
-  const { app, catalog, requireUser, requireGm, onChanged } = deps;
+  const { app, catalog, requireUser, requireGm, onChanged, usageOf } = deps;
 
-  // Todos leem (o jogador escolhe daqui); só o mestre muda.
+  // Todos leem (o jogador escolhe daqui); só o mestre muda. O mestre também vê quem usa cada uma.
   app.get("/api/skills", requireUser, (_req, res) => {
-    res.json(catalog.list());
+    const user = res.locals.user as { isGm?: boolean } | undefined;
+    const list = catalog.list();
+    res.json(user?.isGm && usageOf ? list.map((s) => ({ ...s, usedBy: usageOf(s.name) })) : list);
   });
 
   app.get("/api/skills/export", requireGm, (_req, res) => {
@@ -225,7 +274,27 @@ export function registerSkillRoutes(deps: {
     res.json(result);
   });
 
+  app.post("/api/skills/:id/duplicate", requireGm, (req, res) => {
+    const created = catalog.duplicate(Number(req.params.id));
+    if (created === null) return fail(res, 404, "Skill não encontrada");
+    if (created === "limit")
+      return fail(res, 409, `O catálogo aceita até ${SKILL_CATALOG_MAX} skills`);
+    onChanged();
+    res.status(201).json(created);
+  });
+
+  app.post("/api/skills/:id/restore", requireGm, (req, res) => {
+    if (!catalog.setRemoved(Number(req.params.id), false)) {
+      return fail(res, 404, "Skill não encontrada");
+    }
+    onChanged();
+    res.json(catalog.byId(Number(req.params.id)));
+  });
+
   app.patch("/api/skills/:id", requireGm, (req, res) => {
+    if (catalog.byId(Number(req.params.id))?.book) {
+      return fail(res, 403, "Skill do livro: não pode ser editada. Duplique para fazer a sua");
+    }
     const parsed = parseSkillInput(req.body, false);
     if (!parsed.ok) return fail(res, 400, parsed.error);
     const updated = catalog.update(Number(req.params.id), parsed.value);
@@ -235,8 +304,21 @@ export function registerSkillRoutes(deps: {
     res.json(updated);
   });
 
+  // Excluir tira do seletor, mas a skill fica nas fichas (Removida). "?purge=1" exclui de vez,
+  // só quando nenhuma ficha a usa.
   app.delete("/api/skills/:id", requireGm, (req, res) => {
-    if (!catalog.delete(Number(req.params.id))) return fail(res, 404, "Skill não encontrada");
+    const id = Number(req.params.id);
+    const skill = catalog.byId(id);
+    if (!skill) return fail(res, 404, "Skill não encontrada");
+    if (skill.book) return fail(res, 403, "Skill do livro, não pode ser excluída");
+    if (req.query.purge === "1") {
+      if ((usageOf?.(skill.name) ?? 0) > 0) {
+        return fail(res, 409, "Ainda há fichas com essa skill. Restaure ou tire das fichas antes");
+      }
+      catalog.delete(id);
+    } else {
+      catalog.setRemoved(id, true);
+    }
     onChanged();
     res.status(204).end();
   });

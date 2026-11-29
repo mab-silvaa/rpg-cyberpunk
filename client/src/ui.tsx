@@ -565,6 +565,9 @@ export interface MenuItem {
   icon: IconName;
   onSelect: () => void;
   danger?: boolean;
+  /** Item apagado, com o motivo à direita (prancha 30: "já rolada"). */
+  disabled?: boolean;
+  reason?: string;
 }
 
 /** Menu "mais": ações pouco frequentes, com o perigo separado e em vermelho. */
@@ -627,9 +630,38 @@ export function MoreMenu({
   const normal = items.filter((i) => !i.danger);
   const danger = items.filter((i) => i.danger);
   const pick = (item: MenuItem) => {
+    if (item.disabled) return;
     setPos(null);
     item.onSelect();
   };
+  // Ao abrir, o foco vai para o primeiro item; as setas movem entre os itens (prancha 30).
+  useEffect(() => {
+    if (open) menuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+  }, [open]);
+  const onMenuKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const buttons = [
+      ...(menuRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []),
+    ];
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next = (at + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
+    buttons[next]?.focus();
+  };
+  const entry = (i: MenuItem) => (
+    <button
+      key={i.label}
+      role="menuitem"
+      type="button"
+      className={i.danger ? "danger" : undefined}
+      disabled={i.disabled}
+      onClick={() => pick(i)}
+    >
+      <Icon name={i.icon} size={18} />
+      {i.label}
+      {i.disabled && i.reason && <span className="menu-reason">{i.reason}</span>}
+    </button>
+  );
   return (
     <div className="menu-wrap" ref={wrapRef}>
       {triggerText ? (
@@ -656,26 +688,10 @@ export function MoreMenu({
       )}
       {pos &&
         createPortal(
-          <div className="menu" role="menu" ref={menuRef} style={pos}>
-            {normal.map((i) => (
-              <button key={i.label} role="menuitem" type="button" onClick={() => pick(i)}>
-                <Icon name={i.icon} size={18} />
-                {i.label}
-              </button>
-            ))}
+          <div className="menu" role="menu" ref={menuRef} style={pos} onKeyDown={onMenuKey}>
+            {normal.map(entry)}
             {normal.length > 0 && danger.length > 0 && <hr />}
-            {danger.map((i) => (
-              <button
-                key={i.label}
-                role="menuitem"
-                type="button"
-                className="danger"
-                onClick={() => pick(i)}
-              >
-                <Icon name={i.icon} size={18} />
-                {i.label}
-              </button>
-            ))}
+            {danger.map(entry)}
           </div>,
           document.body,
         )}

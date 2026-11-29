@@ -4,7 +4,9 @@ import {
   CHARACTER_LIMITS,
   DEFAULT_SKILLS,
   deathSave,
+  bookMaxHp,
   humanityMax,
+  luckMax,
   maxHp,
   seriouslyWoundedAt,
   skillTotal,
@@ -123,7 +125,6 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
   }
 
   const hpMax = maxHp(data);
-  const wound = woundState(data);
   const total = (skill: SkillEntry) => skillTotal(data, skill);
   const roll = (expression: string, label: string) =>
     void onRoll({ expression, label }).then((reply) => {
@@ -154,7 +155,6 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
 
   const skillNames = data.skills.map((s) => s.name).filter(Boolean);
   const ro = readOnly === true;
-  const effMax = humanityMax(data);
 
   /** Lista de itens (armas, implantes, equipamento): editar, tirar e acrescentar. */
   const removeAt = <K extends "weapons" | "cyberware" | "gear">(key: K, i: number) =>
@@ -162,10 +162,13 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
 
   const skillRow = (skill: SkillEntry, i: number) => {
     const listed = findListed(skill.name);
-    const freeEdit = isGm && !ro;
+    // Removida pelo mestre (prancha 29): fica na ficha, riscada, com nível e total congelados.
+    const removed = listed?.removed === true;
+    const freeEdit = isGm && !ro && !removed;
+    const frozen = ro || removed;
     return (
       <div key={i}>
-        <div className="p-skill">
+        <div className={`p-skill${removed ? " removed" : ""}`}>
           <span className="p-cell grow">
             {freeEdit ? (
               <input
@@ -185,9 +188,16 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
               Personalizada
             </Badge>
           )}
+          {removed && (
+            <Badge tone="muted" icon="trash">
+              Removida
+            </Badge>
+          )}
           {listed && (
-            <InfoTip label={`O que ${skill.name} faz`}>
-              {listed.description || "O mestre ainda não escreveu a descrição."}
+            <InfoTip label={removed ? "Sobre esta skill" : `O que ${skill.name} faz`}>
+              {removed
+                ? `Esta skill foi removida do catálogo pelo mestre. Nível ${skill.level} e total ${total(skill)} estão guardados e voltam se ela for restaurada.`
+                : listed.description || "O mestre ainda não escreveu a descrição."}
             </InfoTip>
           )}
           <span className="p-cell stat">
@@ -207,7 +217,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
               type="button"
               className="p-step only-mobile"
               aria-label={`Diminuir nível de ${skill.name}`}
-              disabled={ro || skill.level <= 0}
+              disabled={frozen || skill.level <= 0}
               onClick={() => updateSkill(i, { level: skill.level - 1 })}
             >
               <Icon name="minus" size={16} />
@@ -219,7 +229,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
                 min={0}
                 max={CHARACTER_LIMITS.skillLevel}
                 value={skill.level}
-                disabled={ro}
+                disabled={frozen}
                 onChange={(e) => updateSkill(i, { level: Math.trunc(Number(e.target.value)) || 0 })}
               />
             </span>
@@ -227,7 +237,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
               type="button"
               className="p-step only-mobile"
               aria-label={`Aumentar nível de ${skill.name}`}
-              disabled={ro || skill.level >= CHARACTER_LIMITS.skillLevel}
+              disabled={frozen || skill.level >= CHARACTER_LIMITS.skillLevel}
               onClick={() => updateSkill(i, { level: skill.level + 1 })}
             >
               <Icon name="plus" size={16} />
@@ -240,6 +250,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
               size="sm"
               variant="ghost"
               label={`Rolar ${skill.name || "skill"}`}
+              disabled={removed}
               onClick={() => roll(checkExpression(total(skill)), skill.name)}
             />
             {!ro && (
@@ -270,8 +281,6 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
       <span className="p-actions" />
     </div>
   );
-
-  const hpOver = data.hpCurrent > hpMax;
 
   return (
     <div className="paper">
@@ -396,110 +405,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
 
           <div className="p-cols">
             <div className="p-col">
-              <h4 className="p-strip">Vitais e armadura</h4>
-              <div className="p-grid vitals3">
-                <Box
-                  label="HP"
-                  suffix={`/ ${hpMax}`}
-                  error={hpOver ? `HP máximo é ${hpMax}.` : undefined}
-                >
-                  <NumInput
-                    value={data.hpCurrent}
-                    min={0}
-                    max={CHARACTER_LIMITS.hp}
-                    disabled={ro}
-                    onValue={(n) => edit("hpCurrent", n)}
-                  />
-                </Box>
-                <Box label="Humanity" suffix={`/ ${effMax}`}>
-                  <NumInput
-                    value={data.humanityCurrent}
-                    min={0}
-                    max={999}
-                    disabled={ro}
-                    onValue={(n) => edit("humanityCurrent", n)}
-                  />
-                </Box>
-                <Box label="Luck" suffix={`/ ${data.stats.LUCK}`}>
-                  <NumInput
-                    value={data.luckCurrent}
-                    min={0}
-                    max={999}
-                    disabled={ro}
-                    onValue={(n) => edit("luckCurrent", n)}
-                  />
-                </Box>
-                <Box label="Death Save" readOnly>
-                  <input readOnly value={deathSave(data)} disabled />
-                </Box>
-                <Box label="SP cabeça" suffix={`/ ${data.headSpMax}`}>
-                  <NumInput
-                    value={data.headSp}
-                    min={0}
-                    max={30}
-                    disabled={ro}
-                    onValue={(n) => edit("headSp", n)}
-                  />
-                </Box>
-                <Box label="SP corpo" suffix={`/ ${data.bodySpMax}`}>
-                  <NumInput
-                    value={data.bodySp}
-                    min={0}
-                    max={30}
-                    disabled={ro}
-                    onValue={(n) => edit("bodySp", n)}
-                  />
-                </Box>
-                <Box label="SP cabeça (máx.)">
-                  <NumInput
-                    value={data.headSpMax}
-                    min={0}
-                    max={30}
-                    disabled={ro}
-                    onValue={(n) => edit("headSpMax", n)}
-                  />
-                </Box>
-                <Box label="SP corpo (máx.)">
-                  <NumInput
-                    value={data.bodySpMax}
-                    min={0}
-                    max={30}
-                    disabled={ro}
-                    onValue={(n) => edit("bodySpMax", n)}
-                  />
-                </Box>
-                <Box label="EMP atual" readOnly>
-                  <input readOnly value={Math.floor(data.humanityCurrent / 10)} disabled />
-                </Box>
-              </div>
-              <div className="p-state">
-                <span className="t-label">Estado</span>
-                {wound === "mortal" ? (
-                  <Badge tone="danger" icon="alert">
-                    Mortalmente ferido
-                  </Badge>
-                ) : wound === "serious" ? (
-                  <Badge tone="turn" icon="alert">
-                    Gravemente ferido
-                  </Badge>
-                ) : (
-                  <Badge tone="ok">Em pé</Badge>
-                )}
-              </div>
-              <div className="p-track-wrap">
-                <span className="t-label">Trilha de HP</span>
-                <div className="p-track" aria-hidden="true">
-                  {Array.from({ length: Math.min(hpMax, 60) }, (_, n) => (
-                    <i
-                      key={n}
-                      className={`${n < data.hpCurrent ? "on" : ""} ${n < seriouslyWoundedAt(data) ? "serious" : ""}`}
-                    />
-                  ))}
-                </div>
-                <span className="details">
-                  zona de ferimento grave (até {seriouslyWoundedAt(data)})
-                </span>
-              </div>
+              <VitalsBlock data={data} readOnly={ro} edit={edit} />
             </div>
 
             <div className="p-col">
@@ -705,8 +611,13 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
               const attack = attackTotal(weapon.skill);
               // A skill foi apagada da ficha: a arma fica em erro até escolher outra.
               const missingSkill = weapon.skill !== "" && !skillNames.includes(weapon.skill);
+              // A skill foi removida do catálogo: continua escolhida, mas não rola o ataque.
+              const removedSkill = !missingSkill && findListed(weapon.skill)?.removed === true;
               return (
-                <div className={`p-row weapons${missingSkill ? " invalid" : ""}`} key={i}>
+                <div
+                  className={`p-row weapons${missingSkill || removedSkill ? " invalid" : ""}`}
+                  key={i}
+                >
                   <span className="p-cell grow w-name">
                     <input
                       aria-label="Arma"
@@ -717,10 +628,17 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
                       onChange={(e) => update({ name: e.target.value })}
                     />
                   </span>
-                  <span className={`p-cell w-skill${missingSkill ? " invalid" : ""}`}>
+                  <span
+                    className={`p-cell w-skill${missingSkill || removedSkill ? " invalid" : ""}`}
+                    title={
+                      removedSkill
+                        ? "Essa skill foi removida. Escolha outra para rolar o ataque."
+                        : undefined
+                    }
+                  >
                     <select
                       aria-label="Skill da arma"
-                      aria-invalid={missingSkill || undefined}
+                      aria-invalid={missingSkill || removedSkill || undefined}
                       value={missingSkill ? "" : weapon.skill}
                       disabled={ro}
                       onChange={(e) => update({ skill: e.target.value })}
@@ -793,6 +711,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
                       size="sm"
                       variant="ghost"
                       label={`Atacar com ${weapon.name || "arma"}${attack === null ? " (skill não encontrada: +0)" : ` (+${attack})`}`}
+                      disabled={removedSkill}
                       onClick={() => roll(checkExpression(attack ?? 0), `Ataque: ${weapon.name}`)}
                     />
                     <IconButton
@@ -949,6 +868,317 @@ function NumInput({
       disabled={disabled}
       onChange={(e) => onValue(Math.trunc(Number(e.target.value)) || 0)}
     />
+  );
+}
+
+/** Botão − ou + de 36 px (prancha 32). */
+function StepButton({
+  dir,
+  label,
+  disabled,
+  onClick,
+}: {
+  dir: "minus" | "plus";
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return <IconButton icon={dir} size="sm" label={label} disabled={disabled} onClick={onClick} />;
+}
+
+/** Número grande e o máximo juntos, na mesma linha de base ("35 / 50"). */
+function Pair({
+  value,
+  max,
+  size,
+  label,
+  error,
+  disabled,
+  onValue,
+}: {
+  value: number;
+  max: number;
+  size: "xl" | "lg" | "md";
+  label: string;
+  error?: boolean;
+  disabled: boolean;
+  onValue?: (n: number) => void;
+}) {
+  return (
+    <span className={`vt-pair ${size}${error ? " error" : ""}`}>
+      {onValue ? (
+        <input
+          className="vt-num"
+          type="number"
+          aria-label={label}
+          min={0}
+          max={CHARACTER_LIMITS.hp}
+          value={value}
+          disabled={disabled}
+          style={{ width: `${Math.max(1, String(value).length) + 0.6}ch` }}
+          onChange={(e) => onValue(Math.max(0, Math.trunc(Number(e.target.value)) || 0))}
+        />
+      ) : (
+        <b className="vt-num">{value}</b>
+      )}
+      <span className="vt-max">/ {max}</span>
+    </span>
+  );
+}
+
+type EditFn = <K extends keyof CharacterData>(key: K, value: CharacterData[K]) => void;
+
+/**
+ * Bloco "Vitais e armadura" (prancha 32, proposta A): cartões do tamanho do conteúdo, valor e
+ * máximo juntos, HP em destaque com −5, −1, +1 e +5, e os máximos editados num modo à parte.
+ */
+function VitalsBlock({
+  data,
+  readOnly,
+  edit,
+}: {
+  data: CharacterData;
+  readOnly: boolean;
+  edit: EditFn;
+}) {
+  const [editingMax, setEditingMax] = useState(false);
+  const hpMax = maxHp(data);
+  const humMax = humanityMax(data);
+  const lkMax = luckMax(data);
+  const wound = woundState(data);
+  const serious = seriouslyWoundedAt(data);
+  const hpOver = data.hpCurrent > hpMax;
+  const ratio = (v: number, m: number) => (m > 0 ? Math.min(1, Math.max(0, v / m)) : 0);
+  const hpTone = data.hpCurrent <= 0 ? "danger" : data.hpCurrent <= serious ? "turn" : "ok";
+  const setHp = (n: number) => edit("hpCurrent", Math.max(0, n));
+  const emp = Math.floor(data.humanityCurrent / 10);
+  const ro = readOnly;
+  return (
+    <section className="vt" aria-label="Vitais e armadura">
+      <div className="p-strip-row">
+        <h4 className="p-strip">Vitais e armadura</h4>
+        {!ro && !editingMax && (
+          <div className="p-strip-actions">
+            <Button size="sm" variant="ghost" icon="note" onClick={() => setEditingMax(true)}>
+              Editar máximos
+            </Button>
+          </div>
+        )}
+      </div>
+      {editingMax ? (
+        <MaxEditor data={data} edit={edit} onClose={() => setEditingMax(false)} />
+      ) : (
+        <>
+          <div className="vt-row">
+            <div className={`vt-card vt-hp${ro ? " ro" : ""}`}>
+              <div className="vt-head">
+                <Icon name="heart" size={16} />
+                <span className="t-label">HP</span>
+                <span className="grow" />
+                {wound === "mortal" ? (
+                  <Badge tone="danger" icon="alert">
+                    Mortalmente ferido
+                  </Badge>
+                ) : wound === "serious" ? (
+                  <Badge tone="turn" icon="alert">
+                    Gravemente ferido
+                  </Badge>
+                ) : (
+                  <Badge tone="ok">Em pé</Badge>
+                )}
+              </div>
+              <Pair
+                value={data.hpCurrent}
+                max={hpMax}
+                size="xl"
+                label="HP atual"
+                error={hpOver}
+                disabled={ro}
+                onValue={setHp}
+              />
+              <div className="vt-bar hp" aria-hidden="true">
+                <i className={hpTone} style={{ width: `${ratio(data.hpCurrent, hpMax) * 100}%` }} />
+                <b style={{ left: `${ratio(serious, hpMax) * 100}%` }} />
+              </div>
+              {hpOver && (
+                <span className="field-msg" role="alert">
+                  <Icon name="alert" size={14} />
+                  HP não pode passar do máximo ({hpMax}).
+                </span>
+              )}
+              <div className="vt-steps">
+                {[-5, -1, 1, 5].map((d) => (
+                  <span key={d} className={Math.abs(d) === 5 ? "vt-step5" : ""}>
+                    <Button
+                      size="sm"
+                      disabled={ro || (d < 0 && data.hpCurrent <= 0)}
+                      aria-label={`${d < 0 ? "Tirar" : "Somar"} ${Math.abs(d)} de HP`}
+                      onClick={() => setHp(Math.min(data.hpCurrent + d, d > 0 ? hpMax : Infinity))}
+                    >
+                      {d < 0 ? `−${-d}` : `+${d}`}
+                    </Button>
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="vt-card vt-hum">
+              <div className="vt-head">
+                <Icon name="user" size={16} />
+                <span className="t-label">Humanity</span>
+              </div>
+              <Pair
+                value={data.humanityCurrent}
+                max={humMax}
+                size="lg"
+                label="Humanity atual"
+                disabled={ro}
+                onValue={(n) => edit("humanityCurrent", Math.min(n, humMax))}
+              />
+              <div className="vt-bar hum" aria-hidden="true">
+                <i style={{ width: `${ratio(data.humanityCurrent, humMax) * 100}%` }} />
+              </div>
+              <div className="vt-line">
+                <span className="t-label dim">EMP atual</span>
+                <span className="vt-chip">{emp}</span>
+                <span className="grow" />
+                <StepButton
+                  dir="minus"
+                  label="Diminuir EMP"
+                  disabled={ro || data.humanityCurrent <= 0}
+                  onClick={() => edit("humanityCurrent", Math.max(0, data.humanityCurrent - 10))}
+                />
+                <StepButton
+                  dir="plus"
+                  label="Aumentar EMP"
+                  disabled={ro || data.humanityCurrent >= humMax}
+                  onClick={() =>
+                    edit("humanityCurrent", Math.min(humMax, data.humanityCurrent + 10))
+                  }
+                />
+              </div>
+            </div>
+            <div className="vt-card vt-sp">
+              <div className="vt-head">
+                <Icon name="shield" size={16} />
+                <span className="t-label">Armadura (SP)</span>
+              </div>
+              {(
+                [
+                  ["Cabeça", "headSp", "headSpMax"],
+                  ["Corpo", "bodySp", "bodySpMax"],
+                ] as const
+              ).map(([label, key, maxKey]) => (
+                <div className="vt-line" key={key}>
+                  <Icon name="shield" size={16} />
+                  <span className="vt-sp-label">{label}</span>
+                  <Pair
+                    value={data[key]}
+                    max={data[maxKey]}
+                    size="md"
+                    label={`SP ${label}`}
+                    disabled={ro}
+                  />
+                  <span className="grow" />
+                  <StepButton
+                    dir="minus"
+                    label={`Diminuir SP ${label}`}
+                    disabled={ro || data[key] <= 0}
+                    onClick={() => edit(key, data[key] - 1)}
+                  />
+                  <StepButton
+                    dir="plus"
+                    label={`Aumentar SP ${label}`}
+                    disabled={ro || data[key] >= data[maxKey]}
+                    onClick={() => edit(key, data[key] + 1)}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="vt-row">
+            <div className="vt-card vt-luck">
+              <div className="vt-head">
+                <span className="t-label">Luck</span>
+                <span className="grow" />
+                <span className="vt-small mono">
+                  {data.luckCurrent} / {lkMax}
+                </span>
+              </div>
+              <div className="vt-marks">
+                {Array.from({ length: Math.min(lkMax, CHARACTER_LIMITS.stat) }, (_, n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className="vt-mark"
+                    aria-label={`Sorte ${n + 1}`}
+                    aria-pressed={n < data.luckCurrent}
+                    disabled={ro}
+                    onClick={() => edit("luckCurrent", data.luckCurrent === n + 1 ? n : n + 1)}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="vt-card vt-ds">
+              <span className="t-label">Death Save</span>
+              <b className="vt-num lg">{deathSave(data)}</b>
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** "Editar máximos": todos os máximos num lugar só, em grade, com Cancelar e Salvar. */
+function MaxEditor({
+  data,
+  edit,
+  onClose,
+}: {
+  data: CharacterData;
+  edit: EditFn;
+  onClose: () => void;
+}) {
+  const [hp, setHp] = useState(maxHp(data));
+  const [hum, setHum] = useState(humanityMax(data));
+  const [luck, setLuck] = useState(luckMax(data));
+  const [head, setHead] = useState(data.headSpMax);
+  const [body, setBody] = useState(data.bodySpMax);
+  const field = (label: string, value: number, set: (n: number) => void, max: number) => (
+    <Box label={label}>
+      <NumInput value={value} min={0} max={max} disabled={false} onValue={set} />
+    </Box>
+  );
+  const save = () => {
+    // Igual ao do livro volta a seguir os STATs.
+    edit("maxOverrides", {
+      hp: hp === bookMaxHp(data) ? null : hp,
+      humanity: hum === data.stats.EMP * 10 ? null : hum,
+      luck: luck === data.stats.LUCK ? null : luck,
+    });
+    edit("headSpMax", head);
+    edit("bodySpMax", body);
+    onClose();
+  };
+  return (
+    <div className="vt-maxes">
+      <span className="t-label">Máximos</span>
+      <div className="p-grid vt-max-grid">
+        {field("HP máx.", hp, setHp, CHARACTER_LIMITS.hp)}
+        {field("Humanity máx.", hum, setHum, 999)}
+        {field("Luck máx.", luck, setLuck, CHARACTER_LIMITS.stat)}
+        {field("SP cabeça máx.", head, setHead, 30)}
+        {field("SP corpo máx.", body, setBody, 30)}
+      </div>
+      <div className="actions">
+        <Button variant="ghost" onClick={onClose}>
+          Cancelar
+        </Button>
+        <Button variant="primary" onClick={save}>
+          Salvar
+        </Button>
+      </div>
+    </div>
   );
 }
 

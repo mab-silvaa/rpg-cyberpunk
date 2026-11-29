@@ -267,16 +267,12 @@ try {
   log("Ficha: arma com skill escolhida na lista, ROF e notas ficam salvos");
   // O catálogo nasce vazio: o mestre acrescenta as skills do jogo e o jogador escolhe uma.
   await api(gm, "POST", "/api/skills/import-defaults");
-  await api(
-    gm,
-    "PATCH",
-    `/api/skills/${(await api(gm, "GET", "/api/skills")).find((x) => x.name === "Handgun").id}`,
-    {
-      description: "Tiros com pistola.",
-    },
-  );
+  // Skill do livro não se edita: o mestre duplica e descreve a cópia.
+  const book = (await api(gm, "GET", "/api/skills")).find((x) => x.name === "Handgun");
+  const copy = await api(gm, "POST", `/api/skills/${book.id}/duplicate`);
+  await api(gm, "PATCH", `/api/skills/${copy.id}`, { description: "Tiros com pistola." });
   await player.getByRole("combobox", { name: "Escolher uma skill do catálogo" }).fill("handg");
-  await player.getByRole("option", { name: /Handgun/ }).click();
+  await player.getByRole("option", { name: /Handgun \(cópia\)/ }).click();
   await player.getByText("Tiros com pistola.").first().waitFor();
   await player.getByRole("button", { name: "Adicionar skill" }).click();
   check(

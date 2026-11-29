@@ -50,6 +50,7 @@ const PATCHABLE: (keyof CharacterData)[] = [
   "eddies",
   "lifepath",
   "notes",
+  "maxOverrides",
 ];
 
 export class Characters {
@@ -99,11 +100,17 @@ export class Characters {
     for (const skill of skills) {
       if (out.some((s) => sameSkillName(s.name, skill.name))) continue;
       const listed = this.catalog?.byName(skill.name);
+      const had = before.find((s) => sameSkillName(s.name, skill.name));
+      // Removida: quem já tinha continua com ela (apagada); ninguém a acrescenta de novo e
+      // o nível fica congelado.
+      if (listed?.removed) {
+        if (had) out.push({ name: had.name, stat: had.stat, level: had.level });
+        continue;
+      }
       if (listed) {
         out.push({ name: listed.name, stat: listed.stat, level: skill.level });
         continue;
       }
-      const had = before.find((s) => sameSkillName(s.name, skill.name));
       if (had) out.push({ name: had.name, stat: had.stat, level: skill.level });
     }
     return out;
@@ -239,7 +246,7 @@ export function registerCharacterSocket(
   hub: CharacterHub,
   onChanged: (id: number) => void,
   /** Depois de gravar: a ficha como estava e como ficou (para o histórico de combate). */
-  onPatched: (before: CharacterView, after: CharacterView) => void = () => undefined,
+  onPatched: (before: CharacterView, after: CharacterView, by: User) => void = () => undefined,
 ): void {
   const { user } = socket.data;
   socket.on("character:patch", (id, patch, ack) => {
@@ -255,6 +262,6 @@ export function registerCharacterSocket(
     reply({ ok: true, character: updated });
     hub.update(updated, socket.id);
     onChanged(id);
-    onPatched(current, updated);
+    onPatched(current, updated, user);
   });
 }

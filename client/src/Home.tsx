@@ -13,6 +13,9 @@ import {
   type FogState,
   type InitiativeView,
   PING_GM_MS,
+  PING_GROUP_MS,
+  type PingEvent,
+  type PingLogEntry,
   type PingReply,
   type PingRequest,
   type PresenceUser,
@@ -38,6 +41,7 @@ import { MapView, type PointerProps } from "./MapView";
 import { PointerOptionsDialog } from "./PointerOptions";
 import { playPingSound, usePointerSettings, type CursorEntry, type PingEntry } from "./pointers";
 import { TokenCard } from "./TokenCard";
+import { useTokenMenu } from "./tokenMenu";
 import {
   PLAYER_TABS,
   PLAYER_TABS_PC,
@@ -46,6 +50,7 @@ import {
   type PlayerTab,
 } from "./PlayerPanel";
 import { useUnseen } from "./useUnseen";
+import { HistoryContext, type HistoryActions } from "./historyContext";
 import { Vital } from "./CharacterSheet";
 import { RenameDialog } from "./Rename";
 import { Alert, Badge, Button, IconButton, MoreMenu, useToast, type MenuItem } from "./ui";
@@ -105,6 +110,9 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   }, [pointerSettings]);
   const [cursors, setCursors] = useState<Record<number, CursorEntry>>({});
   const [pings, setPings] = useState<PingEntry[]>([]);
+  // Pings desta sessão para o histórico (prancha 28). Ficam só no navegador, como os do mapa.
+  const [pingLog, setPingLog] = useState<PingLogEntry[]>([]);
+  const [focusPoint, setFocusPoint] = useState<{ x: number; y: number; n: number } | null>(null);
   const [mutedPings, setMutedPings] = useState<number[]>([]);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const { toast, show } = useToast();
@@ -186,6 +194,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
         ...current.filter((p) => p.userId !== ping.userId && now - p.at < PING_GM_MS),
         { ...ping, at: now },
       ]);
+      setPingLog((current) => addPingLog(current, ping, now));
       if (settingsRef.current.seePings && settingsRef.current.pingSound) playPingSound(ping.kind);
     });
     s.on("ping:muted", setMutedPings);
@@ -338,6 +347,30 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   }
 
   const dice = useDice(rollDice, user.isGm);
+  const [gmSheetId, setGmSheetId] = useState<number | null>(null);
+  const tokenMenu = useTokenMenu({
+    isGm: user.isGm,
+    selfId: user.id,
+    initiative,
+    characters,
+    onRoll: rollDice,
+    onTokenChange: changeToken,
+    onTokenRemove: (id) => {
+      removeToken(id);
+      setSelectedTokenId((cur) => (cur === id ? null : cur));
+    },
+    onSaveCharacter: saveCharacter,
+  });
+  const saveNote = useCallback(
+    async (id: number, gmNote: string) => changeToken(await api.updateToken(id, { gmNote })),
+    [changeToken],
+  );
+  const cardExtras = (token: TokenView) => ({
+    isGm: user.isGm,
+    moreItems: tokenMenu.items(token),
+    onSaveNote: user.isGm ? (text: string) => saveNote(token.id, text) : undefined,
+    actionError: tokenMenu.error?.tokenId === token.id ? tokenMenu.error.message : undefined,
+  });
 
   const outsideActive = preview !== undefined && preview.id !== activeScene?.id;
   const activeEntry = initiative.entries.find((e) => e.id === initiative.activeId);
@@ -398,7 +431,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       selectedTokenId={selectedTokenId}
       onSelectToken={setSelectedTokenId}
       tokenPopover={
-        user.isGm || narrow
+        narrow
           ? undefined
           : (token, { center }) => (
               <TokenCard
@@ -406,13 +439,17 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
                 onCenter={center}
                 token={token}
                 selfId={user.id}
-                onOpenSheet={() => setPlayerTab("ficha")}
+                {...cardExtras(token)}
+                onOpenSheet={() =>
+                  user.isGm ? setGmSheetId(token.characterId) : setPlayerTab("ficha")
+                }
                 onClose={() => setSelectedTokenId(null)}
               />
             )
       }
       onMoveToken={sendTokenMove}
       pointers={pointerProps}
+      focusPoint={focusPoint}
       onRuler={outsideActive ? noRuler : sendRuler}
       onLeavePreview={() => setPreviewId(null)}
       turnTokenId={turnTokenId}
@@ -422,7 +459,24 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
 
   // PC: só Ficha e Histórico; o estado compartilhado com o celular cai em Ficha.
   const pcTab: PlayerTab = playerTab === "historico" ? "historico" : "ficha";
-  const history = useMemo(() => mergeHistory(rolls, events), [rolls, events]);
+  const history = useMemo(
+    () => mergeHistory(rolls, events, pointerSettings.pingHistory ? pingLog : []),
+    [rolls, events, pingLog, pointerSettings.pingHistory],
+  );
+  const historyActions = useMemo<HistoryActions>(
+    () => ({
+      activeSceneId: activeScene?.id ?? null,
+      users: players,
+      pingsOn: pointerSettings.pingHistory,
+      goToPing: (ping) => {
+        // O mestre em prévia volta à cena ativa, onde o ponto está.
+        setPreviewId(null);
+        setFocusPoint((f) => ({ x: ping.x, y: ping.y, n: (f?.n ?? 0) + 1 }));
+        if (narrow) setPlayerTab("mapa");
+      },
+    }),
+    [activeScene?.id, players, pointerSettings.pingHistory, narrow],
+  );
   const unseenHistory = useUnseen(history, pcTab === "historico");
   const lastRoll = user.isGm
     ? rolls.at(-1)
@@ -446,202 +500,211 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   // Celular do jogador: mapa em cima, conteúdo no meio, quatro destinos embaixo.
   if (narrow && !user.isGm) {
     return (
-      <div className="m-table">
-        <header className="m-top">
-          <span className="logo-mark" />
-          <h1 className="logo-name">Salandra</h1>
-          <span className="grow" />
-          {connection}
-          <MoreMenu label="Menu do usuário" triggerText={user.name} items={userMenu} />
-        </header>
-        {status === "desconectado" && <Alert tone="danger">Conexão perdida. Reconectando…</Alert>}
-        {isMyTurn && (
-          <div className="turn-strip" role="status">
-            <Icon name="play" size={18} />
-            Sua vez, {user.name}
-            <span className="mono">RODADA {initiative.round}</span>
-          </div>
-        )}
-        <div className="m-map">
-          {map}
-          {selectedToken && (
-            <TokenCard
-              token={selectedToken}
-              selfId={user.id}
-              onOpenSheet={() => {
-                setSelectedTokenId(null);
-                setPlayerTab("ficha");
-              }}
-              onClose={() => setSelectedTokenId(null)}
-            />
-          )}
-        </div>
-        {myCharacter && (
-          <div className="m-vitals">
-            <div style={{ width: 56 }}>
-              <div className="t-label" style={{ fontSize: 10, letterSpacing: "0.14em" }}>
-                {(myCharacter.data.handle || "ficha").toUpperCase()}
-              </div>
-              <div className="t-block" style={{ fontSize: 15, lineHeight: "18px" }}>
-                Ficha
-              </div>
+      <HistoryContext.Provider value={historyActions}>
+        <div className="m-table">
+          <header className="m-top">
+            <span className="logo-mark" />
+            <h1 className="logo-name">Salandra</h1>
+            <span className="grow" />
+            {connection}
+            <MoreMenu label="Menu do usuário" triggerText={user.name} items={userMenu} />
+          </header>
+          {status === "desconectado" && <Alert tone="danger">Conexão perdida. Reconectando…</Alert>}
+          {isMyTurn && (
+            <div className="turn-strip" role="status">
+              <Icon name="play" size={18} />
+              Sua vez, {user.name}
+              <span className="mono">RODADA {initiative.round}</span>
             </div>
-            <Vital
-              icon="heart"
-              label="HP"
-              value={myCharacter.data.hpCurrent}
-              max={maxHp(myCharacter.data)}
-              tone="ok"
-            />
-            <Vital
-              icon="shield"
-              label="SP"
-              value={myCharacter.data.bodySp}
-              max={myCharacter.data.bodySpMax}
-              tone="accent"
-            />
+          )}
+          <div className="m-map">
+            {map}
+            {selectedToken && (
+              <TokenCard
+                token={selectedToken}
+                selfId={user.id}
+                {...cardExtras(selectedToken)}
+                onOpenSheet={() => {
+                  setSelectedTokenId(null);
+                  setPlayerTab("ficha");
+                }}
+                onClose={() => setSelectedTokenId(null)}
+              />
+            )}
           </div>
-        )}
-        <div className="m-content" role="tabpanel">
-          <PlayerContent {...playerProps} tab={playerTab} mobile />
+          {myCharacter && (
+            <div className="m-vitals">
+              <div style={{ width: 56 }}>
+                <div className="t-label" style={{ fontSize: 10, letterSpacing: "0.14em" }}>
+                  {(myCharacter.data.handle || "ficha").toUpperCase()}
+                </div>
+                <div className="t-block" style={{ fontSize: 15, lineHeight: "18px" }}>
+                  Ficha
+                </div>
+              </div>
+              <Vital
+                icon="heart"
+                label="HP"
+                value={myCharacter.data.hpCurrent}
+                max={maxHp(myCharacter.data)}
+                tone="ok"
+              />
+              <Vital
+                icon="shield"
+                label="SP"
+                value={myCharacter.data.bodySp}
+                max={myCharacter.data.bodySpMax}
+                tone="accent"
+              />
+            </div>
+          )}
+          <div className="m-content" role="tabpanel">
+            <PlayerContent {...playerProps} tab={playerTab} mobile />
+          </div>
+          <nav className="m-nav" aria-label="Mesa">
+            {PLAYER_TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                className="tab"
+                aria-selected={playerTab === t.key}
+                onClick={() => setPlayerTab(t.key)}
+              >
+                <Icon name={t.icon} size={22} />
+                {t.label}
+              </button>
+            ))}
+          </nav>
+          {toast}
+          {renameDialog}
+          {optionsDialog}
+          {tokenMenu.input}
         </div>
-        <nav className="m-nav" aria-label="Mesa">
-          {PLAYER_TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              role="tab"
-              className="tab"
-              aria-selected={playerTab === t.key}
-              onClick={() => setPlayerTab(t.key)}
-            >
-              <Icon name={t.icon} size={22} />
-              {t.label}
-            </button>
-          ))}
-        </nav>
-        {toast}
-        {renameDialog}
-        {optionsDialog}
-      </div>
+      </HistoryContext.Provider>
     );
   }
 
   return (
-    <div className="table">
-      <header className="topbar">
-        <div className="logo">
-          <span className="logo-mark" />
-          <h1 className="logo-name">Salandra</h1>
-        </div>
-        <span className="sep" />
-        <div className="scene-name">
-          <Icon name="map" size={18} />
-          <span>
-            {shown ? `${shown.name} · ${shown.metersPerSquare} m por quadrado` : "Sem cena"}
-          </span>
-        </div>
-        {connection}
-        <span className="grow" />
-        {user.isGm && tunnel?.url && (
-          <Button variant="ghost" size="sm" icon="copy" onClick={() => void copyLink()}>
-            Copiar link
-          </Button>
-        )}
-        {user.isGm ? (
-          <Badge tone="gm" icon="lock">
-            Mestre
-          </Badge>
-        ) : (
-          <Badge tone="accent">Jogador</Badge>
-        )}
-        {user.isGm ? (
-          <>
-            <span className="who">{user.name}</span>
-            <IconButton
-              icon="pin"
-              label="Opções do mapa"
-              variant="ghost"
-              size="sm"
-              onClick={() => setOptionsOpen(true)}
-            />
-            <IconButton
-              icon="logout"
-              label="Sair"
-              variant="ghost"
-              size="sm"
-              onClick={() => void leave()}
-            />
-          </>
-        ) : (
-          <span className="who">
-            <MoreMenu label="Menu do usuário" triggerText={user.name} items={userMenu} />
-          </span>
-        )}
-      </header>
-
-      {status === "desconectado" && (
-        <div style={{ padding: "8px 16px" }}>
-          <Alert tone="danger">
-            Conexão perdida. Reconectando… O mapa volta ao estado atual assim que reconectar.
-          </Alert>
-        </div>
-      )}
-
-      <div className="body">
-        <div className="stage">
-          {map}
-          <InitiativeBar initiative={initiative} isGm={user.isGm} />
-          {!narrow && <DiceBar dice={dice} isGm={user.isGm} last={lastRoll} />}
-        </div>
-        <aside className="side" aria-label={user.isGm ? "Painel do mestre" : "Painel do jogador"}>
-          {user.isGm ? (
-            <GmPanel
-              self={user}
-              players={players}
-              scenes={scenes}
-              onScenes={setScenes}
-              previewId={previewId}
-              onPreview={setPreviewId}
-              shownScene={shown}
-              tokens={shownTokens}
-              fog={shownFog}
-              characters={characters}
-              onCharacterCreated={addCharacter}
-              onCharacterRemoved={removeCharacter}
-              onSaveCharacter={saveCharacter}
-              onRoll={rollDice}
-              history={history}
-              dice={dice}
-              initiative={initiative}
-              selectedTokenId={selectedTokenId}
-              onSelectToken={setSelectedTokenId}
-              onTokenChange={changeToken}
-              onTokenRemove={removeToken}
-              tunnel={tunnel}
-              onCopyLink={() => void copyLink()}
-              mutedPings={mutedPings}
-              onMutePings={mutePing}
-            />
-          ) : (
-            <>
-              <PlayerTabs
-                active={pcTab}
-                onChange={setPlayerTab}
-                tabs={PLAYER_TABS_PC}
-                counts={{ historico: unseenHistory }}
-              />
-              <div className="side-scroll" role="tabpanel">
-                <PlayerContent {...playerProps} tab={pcTab} mobile={false} />
-              </div>
-            </>
+    <HistoryContext.Provider value={historyActions}>
+      <div className="table">
+        <header className="topbar">
+          <div className="logo">
+            <span className="logo-mark" />
+            <h1 className="logo-name">Salandra</h1>
+          </div>
+          <span className="sep" />
+          <div className="scene-name">
+            <Icon name="map" size={18} />
+            <span>
+              {shown ? `${shown.name} · ${shown.metersPerSquare} m por quadrado` : "Sem cena"}
+            </span>
+          </div>
+          {connection}
+          <span className="grow" />
+          {user.isGm && tunnel?.url && (
+            <Button variant="ghost" size="sm" icon="copy" onClick={() => void copyLink()}>
+              Copiar link
+            </Button>
           )}
-        </aside>
+          {user.isGm ? (
+            <Badge tone="gm" icon="lock">
+              Mestre
+            </Badge>
+          ) : (
+            <Badge tone="accent">Jogador</Badge>
+          )}
+          {user.isGm ? (
+            <>
+              <span className="who">{user.name}</span>
+              <IconButton
+                icon="pin"
+                label="Opções do mapa"
+                variant="ghost"
+                size="sm"
+                onClick={() => setOptionsOpen(true)}
+              />
+              <IconButton
+                icon="logout"
+                label="Sair"
+                variant="ghost"
+                size="sm"
+                onClick={() => void leave()}
+              />
+            </>
+          ) : (
+            <span className="who">
+              <MoreMenu label="Menu do usuário" triggerText={user.name} items={userMenu} />
+            </span>
+          )}
+        </header>
+
+        {status === "desconectado" && (
+          <div style={{ padding: "8px 16px" }}>
+            <Alert tone="danger">
+              Conexão perdida. Reconectando… O mapa volta ao estado atual assim que reconectar.
+            </Alert>
+          </div>
+        )}
+
+        <div className="body">
+          <div className="stage">
+            {map}
+            <InitiativeBar initiative={initiative} isGm={user.isGm} />
+            {!narrow && <DiceBar dice={dice} isGm={user.isGm} last={lastRoll} />}
+          </div>
+          <aside className="side" aria-label={user.isGm ? "Painel do mestre" : "Painel do jogador"}>
+            {user.isGm ? (
+              <GmPanel
+                self={user}
+                players={players}
+                scenes={scenes}
+                onScenes={setScenes}
+                previewId={previewId}
+                onPreview={setPreviewId}
+                shownScene={shown}
+                tokens={shownTokens}
+                fog={shownFog}
+                characters={characters}
+                onCharacterCreated={addCharacter}
+                onCharacterRemoved={removeCharacter}
+                onSaveCharacter={saveCharacter}
+                onRoll={rollDice}
+                history={history}
+                dice={dice}
+                initiative={initiative}
+                selectedTokenId={selectedTokenId}
+                onSelectToken={setSelectedTokenId}
+                onTokenChange={changeToken}
+                onTokenRemove={removeToken}
+                tunnel={tunnel}
+                onCopyLink={() => void copyLink()}
+                mutedPings={mutedPings}
+                onMutePings={mutePing}
+                openSheetId={gmSheetId}
+                onOpenSheet={setGmSheetId}
+              />
+            ) : (
+              <>
+                <PlayerTabs
+                  active={pcTab}
+                  onChange={setPlayerTab}
+                  tabs={PLAYER_TABS_PC}
+                  counts={{ historico: unseenHistory }}
+                />
+                <div className="side-scroll" role="tabpanel">
+                  <PlayerContent {...playerProps} tab={pcTab} mobile={false} />
+                </div>
+              </>
+            )}
+          </aside>
+        </div>
+        {toast}
+        {renameDialog}
+        {optionsDialog}
+        {tokenMenu.input}
       </div>
-      {toast}
-      {renameDialog}
-      {optionsDialog}
-    </div>
+    </HistoryContext.Provider>
   );
 }
 
@@ -669,9 +732,36 @@ function addEvent(list: CombatEvent[], event: CombatEvent): CombatEvent[] {
   return [...list, event].slice(-EVENT_HISTORY_LIMIT);
 }
 
-/** Rolagens e acontecimentos de combate numa linha do tempo só, do mais antigo ao mais novo. */
-function mergeHistory(rolls: RollResult[], events: CombatEvent[]): HistoryItem[] {
+/** Ping novo no histórico: o mesmo jogador e tipo em até 10 s soma "×N" na linha anterior. */
+function addPingLog(list: PingLogEntry[], ping: PingEvent, now: number): PingLogEntry[] {
+  const last = list.at(-1);
+  if (
+    last &&
+    last.userId === ping.userId &&
+    last.kind === ping.kind &&
+    now - Date.parse(last.at) <= PING_GROUP_MS
+  ) {
+    return [
+      ...list.slice(0, -1),
+      { ...ping, at: new Date(now).toISOString(), count: last.count + 1 },
+    ];
+  }
+  return [...list, { ...ping, at: new Date(now).toISOString(), count: 1 }].slice(-100);
+}
+
+/** Rolagens, combate e pings numa linha do tempo só, do mais antigo ao mais novo. */
+function mergeHistory(
+  rolls: RollResult[],
+  events: CombatEvent[],
+  pings: PingLogEntry[],
+): HistoryItem[] {
   const items: HistoryItem[] = [
+    ...pings.map((ping): HistoryItem => ({
+      type: "ping",
+      key: `p${ping.id}`,
+      at: ping.at,
+      ping,
+    })),
     ...rolls.map((roll): HistoryItem => ({ type: "roll", key: `r${roll.id}`, at: roll.at, roll })),
     ...events.map((event): HistoryItem => ({
       type: "event",

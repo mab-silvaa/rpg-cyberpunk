@@ -10,12 +10,16 @@ import {
 } from "@vtt/shared";
 import { api } from "./api";
 import { useSkillCatalog } from "./skillCatalog";
+import { Icon } from "./icons";
 import {
   Alert,
+  Badge,
   Button,
   ErrorText,
+  IconButton,
   MoreMenu,
   Panel,
+  SegmentedFilter,
   SelectField,
   TextArea,
   TextField,
@@ -54,6 +58,8 @@ export function SkillsPanel() {
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<"catalogo" | "removidas">("catalogo");
+  const [rowError, setRowError] = useState<{ id: number; message: string }>();
   const fileInput = useRef<HTMLInputElement>(null);
   const importMode = useRef<SkillImportMode>("merge");
 
@@ -84,10 +90,10 @@ export function SkillsPanel() {
 
   async function remove(skill: SkillCatalogEntry) {
     const ok = await confirm({
-      title: `Apagar "${skill.name}" do catálogo?`,
+      title: `Remover "${skill.name}" do catálogo?`,
       message:
-        "Quem já tem essa skill na ficha continua com ela, como skill personalizada. Só deixa de aparecer na lista para escolher.",
-      confirmLabel: "Apagar",
+        "Quem já tem essa skill continua com ela na ficha, apagada e com o selo Removida. Dá para restaurar na aba Removidas.",
+      confirmLabel: "Remover",
       danger: true,
     });
     if (!ok) return;
@@ -97,6 +103,46 @@ export function SkillsPanel() {
       if (draft?.id === skill.id) setDraft(null);
     } catch (e) {
       fail(e);
+    }
+  }
+
+  /** Restaurar traz a skill de volta para todas as fichas que a tinham (prancha 29). */
+  async function restore(skill: SkillCatalogEntry) {
+    setRowError(undefined);
+    try {
+      await api.restoreSkill(skill.id);
+      refresh();
+    } catch (e) {
+      setRowError({ id: skill.id, message: e instanceof Error ? e.message : "Algo deu errado" });
+    }
+  }
+
+  async function purge(skill: SkillCatalogEntry) {
+    const ok = await confirm({
+      title: `Excluir "${skill.name}" de vez?`,
+      message: "Nenhuma ficha usa essa skill. Ela sai do catálogo para sempre.",
+      confirmLabel: "Excluir de vez",
+      danger: true,
+    });
+    if (!ok) return;
+    setRowError(undefined);
+    try {
+      await api.purgeSkill(skill.id);
+      refresh();
+    } catch (e) {
+      setRowError({ id: skill.id, message: e instanceof Error ? e.message : "Algo deu errado" });
+    }
+  }
+
+  /** Skill do livro: "Duplicar para editar" cria uma cópia editável e abre o editor nela. */
+  async function duplicate(skill: SkillCatalogEntry) {
+    setRowError(undefined);
+    try {
+      const copy = await api.duplicateSkill(skill.id);
+      refresh();
+      setDraft(draftOf(copy));
+    } catch {
+      setRowError({ id: skill.id, message: "Não foi possível duplicar. Tente de novo." });
     }
   }
 
@@ -152,9 +198,14 @@ export function SkillsPanel() {
   }
 
   const needle = search.trim().toLowerCase();
+  const removed = skills.filter((s) => s.removed);
+  const active = skills.filter((s) => !s.removed);
+  const base = view === "removidas" ? removed : active;
   const shownSkills = needle
-    ? skills.filter((s) => `${s.name} ${s.stat} ${s.category}`.toLowerCase().includes(needle))
-    : skills;
+    ? base.filter((s) => `${s.name} ${s.stat} ${s.category}`.toLowerCase().includes(needle))
+    : base;
+  const editing = draft?.id != null ? skills.find((s) => s.id === draft.id) : undefined;
+  const bookLocked = editing?.book === true;
 
   const exportFile = () => {
     const link = document.createElement("a");
@@ -164,7 +215,7 @@ export function SkillsPanel() {
   };
 
   return (
-    <Panel title="Catálogo de skills" gm count={skills.length}>
+    <Panel title="Catálogo de skills" gm count={active.length}>
       <p className="details">
         As skills que os jogadores podem escolher na ficha. Eles veem a descrição ao escolher.
       </p>
@@ -216,6 +267,25 @@ export function SkillsPanel() {
           nomes e STATs, sem descrição).
         </p>
       )}
+      {removed.length > 0 && (
+        <div className="filter-row">
+          <span className="grow" />
+          <SegmentedFilter
+            label="Skills do catálogo"
+            options={[
+              { key: "catalogo", label: "Catálogo" },
+              { key: "removidas", label: `Removidas (${removed.length})` },
+            ]}
+            value={view}
+            onChange={(v) => {
+              setView(v);
+              setDraft(null);
+            }}
+            gm
+            size="sm"
+          />
+        </div>
+      )}
       {skills.length > 8 && (
         <TextField
           label="Buscar no catálogo"
@@ -226,51 +296,125 @@ export function SkillsPanel() {
       )}
       <ul className="list">
         {shownSkills.map((skill) => (
-          <li key={skill.id} className={`row ${draft?.id === skill.id ? "selected" : ""}`}>
-            <span className="row-name">
-              <button
-                type="button"
-                aria-pressed={draft?.id === skill.id}
-                onClick={() => {
-                  setNotice(undefined);
-                  setError(undefined);
-                  setDraft(draft?.id === skill.id ? null : draftOf(skill));
-                }}
-              >
-                <span>
-                  {skill.name}
-                  <span className="row-sub t-mono">
-                    {skill.stat}
-                    {skill.category ? ` · ${skill.category}` : ""}
-                    {skill.description ? "" : " · sem descrição"}
+          <li key={skill.id}>
+            {rowError?.id === skill.id && view === "removidas" && (
+              <Alert tone="danger">{rowError.message}</Alert>
+            )}
+            <div className={`row ${draft?.id === skill.id ? "selected" : ""}`}>
+              <span className="row-name">
+                {skill.removed ? (
+                  <span className="skill-row-name">
+                    {skill.name}
+                    <Badge tone="muted" icon="trash">
+                      Removida
+                    </Badge>
                   </span>
-                </span>
-              </button>
-            </span>
-            <MoreMenu
-              label={`Mais ações de ${skill.name}`}
-              items={[
-                {
-                  label: "Apagar",
-                  icon: "trash",
-                  danger: true,
-                  onSelect: () => void remove(skill),
-                },
-              ]}
-            />
+                ) : (
+                  <button
+                    type="button"
+                    aria-pressed={draft?.id === skill.id}
+                    onClick={() => {
+                      setNotice(undefined);
+                      setError(undefined);
+                      setDraft(draft?.id === skill.id ? null : draftOf(skill));
+                    }}
+                  >
+                    <span>
+                      {skill.name}
+                      {skill.book && <Badge tone="muted">Livro</Badge>}
+                      <span className="row-sub t-mono">
+                        {skill.stat}
+                        {skill.category ? ` · ${skill.category}` : ""}
+                        {skill.description ? "" : " · sem descrição"}
+                      </span>
+                    </span>
+                  </button>
+                )}
+              </span>
+              {skill.removed ? (
+                <>
+                  <span className="t-mono details">
+                    {skill.usedBy ?? 0} {skill.usedBy === 1 ? "personagem" : "personagens"}
+                  </span>
+                  {(skill.usedBy ?? 0) > 0 ? (
+                    <Button size="sm" icon="refresh" onClick={() => void restore(skill)}>
+                      Restaurar
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      icon="trash"
+                      onClick={() => void purge(skill)}
+                    >
+                      Excluir de vez
+                    </Button>
+                  )}
+                </>
+              ) : skill.book ? (
+                <>
+                  <IconButton
+                    icon="eye"
+                    size="sm"
+                    variant="ghost"
+                    label="Ver"
+                    onClick={() => setDraft(draftOf(skill))}
+                  />
+                  <IconButton
+                    icon="copy"
+                    size="sm"
+                    variant="ghost"
+                    label="Duplicar para editar"
+                    onClick={() => void duplicate(skill)}
+                  />
+                  <span
+                    className="lock-btn"
+                    role="img"
+                    aria-label="Skill do livro, não pode ser excluída"
+                    title="Skill do livro: não pode ser editada nem excluída. Duplique para fazer a sua."
+                  >
+                    <Icon name="lock" size={18} />
+                  </span>
+                </>
+              ) : (
+                <MoreMenu
+                  label={`Mais ações de ${skill.name}`}
+                  items={[
+                    {
+                      label: "Remover",
+                      icon: "trash",
+                      danger: true,
+                      onSelect: () => void remove(skill),
+                    },
+                  ]}
+                />
+              )}
+            </div>
+            {rowError?.id === skill.id && view === "catalogo" && (
+              <Alert tone="danger">{rowError.message}</Alert>
+            )}
           </li>
         ))}
       </ul>
+      {view === "removidas" && (
+        <p className="details">
+          Restaurar traz a skill de volta para todas as fichas que a tinham. Sem ninguém usando, ela
+          pode ser excluída de vez.
+        </p>
+      )}
       {draft && (
         <div className="form sub-form">
+          {bookLocked && <Alert tone="warn">Skills do livro não podem ser editadas.</Alert>}
           <TextField
             label="Nome da skill"
+            disabled={bookLocked}
             value={draft.name}
             maxLength={SKILL_NAME_MAX_LENGTH}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
           />
           <SelectField
             label="STAT"
+            disabled={bookLocked}
             value={draft.stat}
             onChange={(e) => setDraft({ ...draft, stat: e.target.value as StatKey })}
           >
@@ -280,6 +424,7 @@ export function SkillsPanel() {
           </SelectField>
           <TextField
             label="Grupo (opcional)"
+            disabled={bookLocked}
             value={draft.category}
             maxLength={SKILL_CATEGORY_MAX_LENGTH}
             hint="Organiza a lista que o jogador vê."
@@ -287,6 +432,7 @@ export function SkillsPanel() {
           />
           <TextArea
             label="O que a skill faz"
+            disabled={bookLocked}
             rows={5}
             value={draft.description}
             maxLength={SKILL_DESCRIPTION_MAX_LENGTH}
@@ -294,9 +440,15 @@ export function SkillsPanel() {
             onChange={(e) => setDraft({ ...draft, description: e.target.value })}
           />
           <div className="actions">
-            <Button disabled={busy || !draft.name.trim()} onClick={() => void save()}>
-              {draft.id === null ? "Criar skill" : "Salvar"}
-            </Button>
+            {bookLocked && editing ? (
+              <Button icon="copy" onClick={() => void duplicate(editing)}>
+                Duplicar para editar
+              </Button>
+            ) : (
+              <Button disabled={busy || !draft.name.trim()} onClick={() => void save()}>
+                {draft.id === null ? "Criar skill" : "Salvar"}
+              </Button>
+            )}
             <Button onClick={() => setDraft(null)}>Fechar</Button>
           </div>
         </div>

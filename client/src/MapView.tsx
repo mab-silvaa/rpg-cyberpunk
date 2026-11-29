@@ -24,6 +24,7 @@ import {
   type FogState,
   PING_COOLDOWN_MS,
   isFogged,
+  PING_KINDS,
   type PingKind,
   type PingReply,
   type PingRequest,
@@ -49,7 +50,8 @@ import { TokenShape } from "./TokenShape";
 import { useImageState } from "./useImage";
 import { fitView, zoomAt, zoomBy, type View } from "./view";
 import { Icon, type IconName } from "./icons";
-import { Button, ToolButton } from "./ui";
+import { Button, IconButton, ToolButton } from "./ui";
+import { Thumb } from "./TokenCard";
 
 const DEFAULT_MAP = { width: 2000, height: 1400 };
 const RULER_EMIT_INTERVAL_MS = 50;
@@ -111,9 +113,134 @@ interface Wheel {
   selected: PingKind | null;
   sent: PingKind | null;
   block: WheelBlock;
+  /** Item escolhido pelo teclado (setas ou 1 a 5): ganha o contorno de foco (prancha 20). */
+  keyboard?: boolean;
 }
 
 const POPOVER_WIDTH = 300;
+/** Distância (na tela) abaixo da qual os tokens formam uma pilha. */
+const STACK_PX = 15;
+/** A lista da pilha mostra 6 linhas e rola. */
+const STACK_ROWS = 6;
+
+interface Stack {
+  key: string;
+  members: TokenView[];
+  x: number;
+  y: number;
+  radius: number;
+}
+
+/**
+ * Lista "N tokens aqui" (prancha 30): abre acima da pilha, com a ponta para ela, ou abaixo se não
+ * houver espaço; no celular vira uma folha de baixo com linhas de 56 px. Setas sobem e descem,
+ * Enter escolhe, Esc fecha.
+ */
+function StackList({
+  stack,
+  sheet,
+  isGm,
+  mapHeight,
+  onHover,
+  onPick,
+  onClose,
+  onKeep,
+  onLeave,
+}: {
+  stack: Stack;
+  sheet: boolean;
+  isGm: boolean;
+  mapHeight: number;
+  onHover: (id: number | null) => void;
+  onPick: (token: TokenView) => void;
+  onClose: () => void;
+  onKeep: () => void;
+  onLeave: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const count = stack.members.length;
+  const rows = (
+    <div
+      className="stack-list-rows"
+      role="listbox"
+      aria-label="Tokens neste lugar"
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        e.preventDefault();
+        const buttons = [...(ref.current?.querySelectorAll<HTMLButtonElement>(".stack-row") ?? [])];
+        const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        buttons[(at + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+      }}
+    >
+      {stack.members.map((t) => {
+        // Derrotado: o mestre ainda escolhe; o jogador não.
+        const locked = t.defeated && !isGm;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="option"
+            aria-selected={false}
+            className={`stack-row${t.defeated ? " defeated" : ""}`}
+            disabled={locked}
+            onMouseEnter={() => onHover(t.id)}
+            onMouseLeave={() => onHover(null)}
+            onFocus={() => onHover(t.id)}
+            onClick={() => onPick(t)}
+          >
+            <Thumb token={t} size={28} />
+            <span className={t.name.trim() ? "" : "unnamed"}>
+              {t.name.trim() || "Token sem nome"}
+            </span>
+            {isGm && t.hidden && <Icon name="eyeoff" size={16} color={GM} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+  if (sheet) {
+    return (
+      <div className="stack-sheet" ref={ref} role="dialog" aria-label={`${count} tokens aqui`}>
+        <div className="stack-sheet-head">
+          <span className="stack-list-title" style={{ padding: 0, border: 0 }}>
+            {count} tokens aqui
+          </span>
+          <IconButton icon="x" label="Fechar" variant="ghost" onClick={onClose} />
+        </div>
+        {rows}
+      </div>
+    );
+  }
+  const height = 34 + Math.min(count, STACK_ROWS) * 44 + (count > STACK_ROWS ? 34 : 0);
+  const above =
+    stack.y - stack.radius - 16 - height >= 8 || stack.y + stack.radius + height > mapHeight;
+  return (
+    <div
+      ref={ref}
+      className="stack-list"
+      data-side={above ? "above" : "below"}
+      style={
+        above
+          ? { left: stack.x, top: stack.y - stack.radius - 16 - height }
+          : { left: stack.x, top: stack.y + stack.radius + 16 }
+      }
+      onMouseEnter={onKeep}
+      onMouseLeave={onLeave}
+    >
+      <div className="stack-list-title">{count} tokens aqui</div>
+      {rows}
+      {count > STACK_ROWS && (
+        <div className="stack-list-more">+{count - STACK_ROWS} tokens · role a lista</div>
+      )}
+      <span className="stack-tip" aria-hidden="true" />
+    </div>
+  );
+}
 const POPOVER_GUESS_HEIGHT = 250;
 /** Distância do anel de seleção e margem até a borda do mapa (prancha 27). */
 const POPOVER_GAP = 24;
@@ -146,6 +273,8 @@ interface Props {
   /** PC do jogador: cartão ancorado no token selecionado (acompanha pan e zoom). */
   tokenPopover?: (token: TokenView, helpers: { center: () => void }) => ReactNode;
   pointers?: PointerProps;
+  /** Pedido de fora para centralizar o mapa num ponto (histórico: "Ir ao ponto"). `n` muda a cada pedido. */
+  focusPoint?: { x: number; y: number; n: number } | null;
 }
 
 function RulerShape({
@@ -213,6 +342,7 @@ export function MapView({
   hasInitiativeBar = false,
   tokenPopover,
   pointers,
+  focusPoint = null,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -256,6 +386,17 @@ export function MapView({
   if (fitKey !== fittedKey) {
     setFittedKey(fitKey);
     if (fitKey) setView(fitView(size, map));
+  }
+
+  // "Ir ao ponto": centraliza o ponto pedido, mantendo o zoom.
+  const [focusApplied, setFocusApplied] = useState(0);
+  if (focusPoint && sized && focusPoint.n !== focusApplied) {
+    setFocusApplied(focusPoint.n);
+    setView((v) => ({
+      ...v,
+      x: size.width / 2 - focusPoint.x * v.scale,
+      y: size.height / 2 - focusPoint.y * v.scale,
+    }));
   }
 
   // Trocar de cena ou de ferramenta cancela uma régua em andamento.
@@ -326,6 +467,11 @@ export function MapView({
     if (h && Math.abs(h - popHeight) > 1) setPopHeight(h);
   }, [popoverId, popHeight]);
 
+  // Pilha de tokens com a lista aberta e o token da lista sob o mouse (ganha o anel no mapa).
+  const [stackKey, setStackKey] = useState<string | null>(null);
+  const [stackHover, setStackHover] = useState<number | null>(null);
+  const stackTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
   // ---------- Cursores e pings ----------
   const stageRef = useRef<Konva.Stage>(null);
   const pointerOn = pointers !== undefined && scene !== null && !preview;
@@ -391,7 +537,7 @@ export function MapView({
     if (!w || w.sent) return;
     const scale = w.touch ? WHEEL_TOUCH : WHEEL_PC;
     const selected = w.block ? null : wheelSelection(sx - w.cx, sy - w.cy, scale, w.touch);
-    if (selected !== w.selected) setWheel({ ...w, selected });
+    if (selected !== w.selected) setWheel({ ...w, selected, keyboard: false });
   };
   const finishWheel = () => {
     const w = wheelRef.current;
@@ -425,6 +571,36 @@ export function MapView({
     }, 250);
     return () => clearInterval(timer);
   }, [waiting]);
+
+  // Roda aberta no PC: setas ou 1 a 5 escolhem o item, Enter envia, Esc cancela (prancha 20).
+  const wheelOpen = wheel !== null && !wheel.touch;
+  useEffect(() => {
+    if (!wheelOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      const w = wheelRef.current;
+      if (!w || w.sent) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        return closeWheel();
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        return finishRef.current();
+      }
+      if (w.block) return;
+      const at = w.selected ? PING_KINDS.indexOf(w.selected) : -1;
+      let next: number | null = null;
+      if (/^[1-5]$/.test(e.key)) next = Number(e.key) - 1;
+      else if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (at + 1) % PING_KINDS.length;
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp")
+        next = (at - 1 + PING_KINDS.length) % PING_KINDS.length;
+      if (next === null) return;
+      e.preventDefault();
+      setWheel({ ...w, selected: PING_KINDS[next]!, keyboard: true });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [wheelOpen]);
 
   // Tecla da roda: segurar abre, soltar envia.
   const pingKey = pointers?.settings.pingKey;
@@ -648,6 +824,43 @@ export function MapView({
     ctx.fillStrokeShape(shape);
   };
 
+  // ---------- Pilha de tokens (prancha 30, seção 03) ----------
+  // Dois ou mais tokens a menos de 15 px um do outro (na tela) formam uma pilha.
+  const stacks = (() => {
+    const pts = tokens.map((t) => ({
+      t,
+      x: view.x + t.x * view.scale,
+      y: view.y + t.y * view.scale,
+    }));
+    const parent = pts.map((_, i) => i);
+    const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        if (Math.hypot(pts[i]!.x - pts[j]!.x, pts[i]!.y - pts[j]!.y) < STACK_PX) {
+          parent[find(i)] = find(j);
+        }
+      }
+    }
+    const groups = new Map<number, typeof pts>();
+    pts.forEach((p, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), p]));
+    const rank = (t: TokenView) => (turnTokenId === t.id ? 0 : selectedTokenId === t.id ? 1 : 2);
+    return [...groups.values()]
+      .filter((g) => g.length > 1)
+      .map((g) => {
+        const members = g.map((p) => p.t).sort((a, b) => rank(a) - rank(b) || a.id - b.id);
+        const top = g.find((p) => p.t.id === members[0]!.id)!;
+        const radius = (top.t.size * scene.gridPx * view.scale) / 2;
+        return { key: members.map((m) => m.id).join("-"), members, x: top.x, y: top.y, radius };
+      });
+  })();
+  const stackOf = (id: number) => stacks.find((s) => s.members.some((m) => m.id === id));
+  const openStack = stacks.find((s) => s.key === stackKey) ?? null;
+  const pickFromStack = (token: TokenView) => {
+    setStackKey(null);
+    setStackHover(null);
+    onSelectToken(token.id);
+  };
+
   // Cartão ancorado: acima do token (ou abaixo, se não couber), preso às bordas do mapa.
   const popoverToken = tokenPopover ? (tokens.find((t) => t.id === selectedTokenId) ?? null) : null;
   const popoverPos = (() => {
@@ -701,7 +914,10 @@ export function MapView({
             if (p) setView((v) => zoomAt(v, p, e.evt.deltaY < 0 ? 1 : -1));
           }}
           onClick={(e) => {
-            if (!e.target.findAncestor(".token", true)) onSelectToken(null);
+            if (!e.target.findAncestor(".token", true)) {
+              onSelectToken(null);
+              setStackKey(null);
+            }
           }}
           onMouseDown={startRuler}
           onTouchStart={startRuler}
@@ -765,8 +981,11 @@ export function MapView({
                   scale={view.scale}
                   draggable={!viewOnly && panning && (isGm || token.ownerId === selfId)}
                   turn={turnTokenId === token.id}
-                  selected={selectedTokenId === token.id}
+                  selected={
+                    selectedTokenId === token.id || (openStack !== null && stackHover === token.id)
+                  }
                   onSelect={() => onSelectToken(token.id)}
+                  onPick={stackOf(token.id) ? () => setStackKey(stackOf(token.id)!.key) : undefined}
                   onMove={onMoveToken}
                 />
               ))}
@@ -841,6 +1060,7 @@ export function MapView({
           selected={wheel.selected}
           sent={wheel.sent}
           block={wheel.block}
+          keyboard={wheel.keyboard === true}
         />
       )}
       {!viewOnly && (
@@ -955,6 +1175,53 @@ export function MapView({
           />
           <ToolButton icon="fit" label="Ajustar" onClick={() => setView(fitView(size, map))} />
         </div>
+      )}
+      {sized &&
+        stacks.map((stack) => (
+          <button
+            key={stack.key}
+            type="button"
+            className="stack-badge"
+            style={{ left: stack.x + stack.radius * 0.75, top: stack.y + stack.radius * 0.75 }}
+            aria-label={`${stack.members.length} tokens aqui`}
+            aria-expanded={stackKey === stack.key}
+            onPointerEnter={(e) => {
+              if (e.pointerType !== "mouse") return;
+              clearTimeout(stackTimer.current);
+              setStackKey(stack.key);
+            }}
+            onPointerLeave={(e) => {
+              if (e.pointerType !== "mouse") return;
+              stackTimer.current = setTimeout(() => setStackKey(null), 250);
+            }}
+            onClick={() => {
+              clearTimeout(stackTimer.current);
+              setStackKey(stack.key);
+            }}
+          >
+            {stack.members.length}
+          </button>
+        ))}
+      {openStack && (
+        <StackList
+          stack={openStack}
+          sheet={viewOnly}
+          isGm={isGm}
+          mapHeight={size.height}
+          onHover={setStackHover}
+          onPick={pickFromStack}
+          onClose={() => {
+            setStackKey(null);
+            setStackHover(null);
+          }}
+          onKeep={() => clearTimeout(stackTimer.current)}
+          onLeave={() => {
+            stackTimer.current = setTimeout(() => {
+              setStackKey(null);
+              setStackHover(null);
+            }, 250);
+          }}
+        />
       )}
       {popoverToken && tokenPopover && popoverPos && (
         <div

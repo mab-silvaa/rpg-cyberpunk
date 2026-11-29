@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import {
   TOKEN_DEFAULT_COLOR,
   TOKEN_NAME_MAX_LENGTH,
+  TOKEN_NOTE_MAX_LENGTH,
   TOKEN_SIZE_MAX,
   TOKEN_SIZE_MIN,
   conditionOf,
@@ -35,13 +36,14 @@ interface TokenRow {
   hostile: number;
   defeated: number;
   character_id: number | null;
+  gm_note: string;
   filename: string | null;
   char_data: string | null;
 }
 
 const SELECT = `
   SELECT t.id, t.scene_id, t.name, t.x, t.y, t.size, t.color, t.image_id, t.owner_id, t.hidden, t.hostile, t.defeated,
-         t.character_id, i.filename, c.data AS char_data
+         t.character_id, t.gm_note, i.filename, c.data AS char_data
   FROM tokens t
   LEFT JOIN images i ON i.id = t.image_id
   LEFT JOIN characters c ON c.id = t.character_id`;
@@ -84,6 +86,7 @@ const viewOf = (
   condition: hp !== null && hp.max > 0 ? conditionOf(hp) : null,
   hp,
   sp,
+  gmNote: row.gm_note ?? "",
 });
 
 const hpOf = (data: CharacterData): { current: number; max: number } => ({
@@ -168,6 +171,14 @@ export function parseTokenInput(body: unknown, creating: boolean): ParseResult {
       return { ok: false, error: "hostile deve ser verdadeiro ou falso" };
     value.hostile = raw.hostile;
   }
+  if (raw.gmNote !== undefined) {
+    if (typeof raw.gmNote !== "string") return { ok: false, error: "Nota inválida" };
+    const note = raw.gmNote.replace(/(?!\n)\p{Cc}/gu, "").trim();
+    if (note.length > TOKEN_NOTE_MAX_LENGTH) {
+      return { ok: false, error: `A nota pode ter até ${TOKEN_NOTE_MAX_LENGTH} caracteres` };
+    }
+    value.gmNote = note;
+  }
   if (raw.defeated !== undefined) {
     if (typeof raw.defeated !== "boolean")
       return { ok: false, error: "defeated deve ser verdadeiro ou falso" };
@@ -217,6 +228,7 @@ export class Tokens {
 
   /** Tokens que este usuário recebe. */
   visibleTo(user: User): TokenView[] {
+    // forUser tira a nota do mestre e o HP de NPC.
     return this.list()
       .filter((token) => this.canSee(user, token))
       .map((token) => this.forUser(user, token));
@@ -224,7 +236,10 @@ export class Tokens {
 
   /** O que este usuário pode ver do token: jogador não recebe o HP de fichas sem dono (NPCs). */
   forUser(user: User, token: TokenView): TokenView {
-    if (user.isGm || token.characterId === null) return token;
+    if (user.isGm) return token;
+    // A nota do mestre nunca vai ao jogador, nem vazia de propósito.
+    token = { ...token, gmNote: "" };
+    if (token.characterId === null) return token;
     const owner = this.db
       .prepare("SELECT owner_id FROM characters WHERE id = ?")
       .get(token.characterId) as { owner_id: number | null } | undefined;
@@ -258,8 +273,8 @@ export class Tokens {
     const y = input.y ?? (scene.imageHeight ?? 1400) / 2;
     const result = this.db
       .prepare(
-        `INSERT INTO tokens (scene_id, name, x, y, size, color, image_id, owner_id, hidden, hostile, defeated, character_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tokens (scene_id, name, x, y, size, color, image_id, owner_id, hidden, hostile, defeated, character_id, gm_note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         scene.id,
@@ -274,6 +289,7 @@ export class Tokens {
         input.hostile ? 1 : 0,
         input.defeated ? 1 : 0,
         input.characterId ?? null,
+        input.gmNote ?? "",
       );
     return this.byId(Number(result.lastInsertRowid))!;
   }
@@ -290,7 +306,7 @@ export class Tokens {
     this.db
       .prepare(
         `UPDATE tokens SET name = ?, x = ?, y = ?, size = ?, color = ?, image_id = ?, owner_id = ?, hidden = ?, hostile = ?, defeated = ?,
-         character_id = ? WHERE id = ?`,
+         character_id = ?, gm_note = ? WHERE id = ?`,
       )
       .run(
         input.name ?? current.name,
@@ -304,6 +320,7 @@ export class Tokens {
         (input.hostile ?? current.hostile) ? 1 : 0,
         this.storedDefeated(id, input),
         input.characterId === undefined ? current.characterId : input.characterId,
+        input.gmNote ?? current.gmNote,
         id,
       );
     if (input.imageId !== undefined && input.imageId !== previousImage) {
@@ -336,6 +353,28 @@ export class Tokens {
   clampedPosition(token: TokenView, x: number, y: number): { x: number; y: number } {
     const scene = this.scenes.byId(token.sceneId);
     return this.clampPosition(scene?.imageWidth ?? null, scene?.imageHeight ?? null, x, y);
+  }
+
+  /** Cópia do token ao lado do original (um quadrado à direita), com a mesma foto e a mesma ficha. */
+  duplicate(id: number): TokenView | null {
+    const current = this.byId(id);
+    if (!current) return null;
+    const scene = this.scenes.byId(current.sceneId);
+    const created = this.create({
+      sceneId: current.sceneId,
+      name: current.name,
+      x: current.x + (scene?.gridPx ?? 70) * current.size,
+      y: current.y,
+      size: current.size,
+      color: current.color,
+      imageId: this.imageIdOf(id),
+      ownerId: current.ownerId,
+      hidden: current.hidden,
+      hostile: current.hostile,
+      characterId: current.characterId,
+      gmNote: current.gmNote,
+    });
+    return typeof created === "string" ? null : created;
   }
 
   delete(id: number): boolean {
@@ -492,10 +531,11 @@ export function registerTokenRoutes(deps: {
   tokens: Tokens;
   hub: TokenHub;
   requireGm: Middleware;
+  requireUser?: Middleware;
   /** Depois de alterar um token: se ele passou a derrotado ou voltou a viver. */
   onDefeatedChange?: (token: TokenView) => void;
 }): void {
-  const { app, tokens, hub, requireGm, onDefeatedChange } = deps;
+  const { app, tokens, hub, requireGm, requireUser, onDefeatedChange } = deps;
 
   app.post("/api/tokens", requireGm, (req, res) => {
     const parsed = parseTokenInput(req.body, true);
@@ -517,6 +557,34 @@ export function registerTokenRoutes(deps: {
     if (wasDefeated !== undefined && wasDefeated !== token.defeated) onDefeatedChange?.(token);
     res.json(token);
   });
+
+  app.post("/api/tokens/:id/duplicate", requireGm, (req, res) => {
+    const token = tokens.duplicate(Number(req.params.id));
+    if (!token) return fail(res, 404, "Token não encontrado");
+    hub.upsert(token);
+    res.status(201).json(token);
+  });
+
+  // "Mudar foto" (prancha 30): o dono troca a foto do próprio token; o mestre, de qualquer um.
+  if (requireUser) {
+    app.patch("/api/tokens/:id/photo", requireUser, (req, res) => {
+      const user = res.locals.user as User;
+      const token = tokens.byId(Number(req.params.id));
+      if (!token || !tokens.canSee(user, token)) return fail(res, 404, "Token não encontrado");
+      if (!user.isGm && token.ownerId !== user.id) {
+        return fail(res, 403, "Só o dono do token pode trocar a foto");
+      }
+      const imageId = (req.body as { imageId?: unknown } | undefined)?.imageId;
+      if (imageId !== null && (typeof imageId !== "number" || !Number.isInteger(imageId))) {
+        return fail(res, 400, "Imagem inválida");
+      }
+      const updated = tokens.update(token.id, { imageId });
+      if (updated === null) return fail(res, 404, "Token não encontrado");
+      if (typeof updated === "string") return fail(res, 400, ERRORS[updated]);
+      hub.upsert(updated);
+      res.json(tokens.forUser(user, updated));
+    });
+  }
 
   app.delete("/api/tokens/:id", requireGm, (req, res) => {
     const id = Number(req.params.id);

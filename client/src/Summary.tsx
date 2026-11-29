@@ -13,6 +13,8 @@ import {
   type CharacterView,
   type CombatEvent,
   type HistoryItem,
+  PING_LABELS,
+  type PingLogEntry,
   type PresenceUser,
   type RollReply,
   type RollRequest,
@@ -20,6 +22,8 @@ import {
 import { api } from "./api";
 import { CharacterSheet, Vital } from "./CharacterSheet";
 import { RollCard } from "./DicePanel";
+import { useHistoryActions } from "./historyContext";
+import { PING_ICONS, userColor } from "./pointers";
 import { Icon, type IconName } from "./icons";
 import {
   Badge,
@@ -179,7 +183,7 @@ export function StateBox({
   );
 }
 
-export type HistoryFilter = "todas" | "minhas" | "combate" | "secretas";
+export type HistoryFilter = "todas" | "minhas" | "combate" | "secretas" | "pings";
 
 /** "agora", "há 40 s", "há 4 min", "há 2 h". */
 export function relativeTime(at: string, now = Date.now()): string {
@@ -196,7 +200,36 @@ type EventLook = {
   title: string;
   value?: string;
   detail?: string;
+  /** Sublinha da origem (prancha 28): arma, "Ajuste direto", "Origem não registrada"... */
+  origin?: string;
 };
+
+/** Frase e sublinha de uma mudança de HP conforme quem causou (prancha 28, seção 01). */
+function hpWording(e: CombatEvent, damage: boolean): { title: string; origin: string } {
+  const who = e.actor ?? "Alguém";
+  switch (e.author) {
+    case "gm":
+      return { title: `Mestre ajustou o HP de ${who}`, origin: "Ajuste direto, sem rolagem" };
+    case "user":
+      return damage
+        ? { title: `${e.authorName ?? "Alguém"} causou dano a ${who}`, origin: e.source ?? "" }
+        : { title: `${e.authorName ?? "Alguém"} curou ${who}`, origin: e.source ?? "" };
+    case "self":
+      return damage
+        ? { title: `${who} se feriu`, origin: e.source ?? "" }
+        : { title: `${who} foi curado`, origin: e.source ?? "" };
+    case "hidden":
+      return {
+        title: damage ? `${who} sofreu dano` : `${who} foi curado`,
+        origin: "Origem oculta",
+      };
+    default:
+      return {
+        title: damage ? `${who} sofreu dano` : `${who} foi curado`,
+        origin: "Origem não registrada",
+      };
+  }
+}
 
 /** Texto, ícone e cor de cada tipo de acontecimento (prancha 24). */
 export function eventLook(e: CombatEvent): EventLook {
@@ -206,21 +239,16 @@ export function eventLook(e: CombatEvent): EventLook {
       const from = e.from ?? 0;
       const to = e.to ?? 0;
       const max = e.max === null ? "" : `/${e.max}`;
-      return to < from
-        ? {
-            tone: "dano",
-            icon: "bolt",
-            title: `${who} sofreu dano`,
-            value: `−${from - to} HP`,
-            detail: `${from}→${to}${max}`,
-          }
-        : {
-            tone: "cura",
-            icon: "heart",
-            title: `${who} foi curado`,
-            value: `+${to - from} HP`,
-            detail: `${from}→${to}${max}`,
-          };
+      const damage = to < from;
+      const wording = hpWording(e, damage);
+      return {
+        tone: damage ? "dano" : "cura",
+        icon: damage ? "bolt" : "heart",
+        title: wording.title,
+        origin: wording.origin || undefined,
+        value: damage ? `−${from - to} HP` : `+${to - from} HP`,
+        detail: `${from}→${to}${max}`,
+      };
     }
     case "defeated":
       return {
@@ -277,6 +305,7 @@ export function EventCard({ event, compact }: { event: CombatEvent; compact?: bo
             </Badge>
           )}
         </div>
+        {!compact && look.origin && <div className="evt-origin">{look.origin}</div>}
         {!compact && (look.detail || event.kind === "hp") && (
           <div className="evt-sub">
             <span className="mono">{look.detail}</span>
@@ -288,6 +317,54 @@ export function EventCard({ event, compact }: { event: CombatEvent; compact?: bo
         {look.value && <span className="evt-val">{look.value}</span>}
         <span className="evt-time">{relativeTime(event.at)}</span>
       </div>
+    </li>
+  );
+}
+
+/**
+ * Linha de ping no histórico (prancha 28, seção 02): 48 px, quadradinho na cor de quem pingou com o
+ * ícone do tipo, "Fulano pingou · Tipo", "×N" quando agrupado e o botão "Ir ao ponto". Ping de outra
+ * cena fica apagado, com "Cena anterior". Enter na linha faz o mesmo que o botão.
+ */
+export function PingRow({ ping }: { ping: PingLogEntry }) {
+  const { activeSceneId, users, goToPing } = useHistoryActions();
+  const other = ping.sceneId !== activeSceneId;
+  const color = other ? "var(--surface-3)" : userColor(ping.userId, ping.gm, users);
+  const go = () => {
+    if (!other) goToPing(ping);
+  };
+  return (
+    <li
+      className={`ping-row ${ping.gm ? "gm" : ""} ${other ? "off" : ""}`}
+      tabIndex={0}
+      aria-label={`${ping.gm ? "Mestre" : ping.name} pingou ${PING_LABELS[ping.kind]}${other ? ", cena anterior" : ""}`}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && e.target === e.currentTarget) go();
+      }}
+    >
+      <span className="ping-row-ico" style={{ background: color }} aria-hidden="true">
+        <Icon
+          name={PING_ICONS[ping.kind]}
+          size={18}
+          color={other ? "var(--text-dim)" : "var(--bg)"}
+        />
+      </span>
+      <span className="ping-row-text">
+        {ping.gm ? "Mestre" : ping.name} pingou · <b>{PING_LABELS[ping.kind]}</b>
+      </span>
+      {ping.count > 1 && <span className="ping-row-count">×{ping.count}</span>}
+      <span className="grow" />
+      {other && <span className="ping-row-off">Cena anterior</span>}
+      <Button
+        size="sm"
+        variant={other ? "secondary" : "ghost"}
+        icon="pin"
+        disabled={other}
+        onClick={go}
+      >
+        Ir ao ponto
+      </Button>
+      <span className="ping-row-time">{relativeTime(ping.at)}</span>
     </li>
   );
 }
@@ -365,21 +442,34 @@ export function HistoryPanel({
   const newestRoll = [...items].reverse().find((i) => i.type === "roll");
   const animatedKey = newestRoll && !seen.has(newestRoll.key) ? newestRoll.key : null;
   const hasCombat = items.some((i) => i.type === "event");
+  const { pingsOn } = useHistoryActions();
+  // Com "Mostrar pings no histórico" desligado o filtro fica desativado e os pings somem da lista.
+  const current: HistoryFilter = filter === "pings" && !pingsOn ? "todas" : filter;
   const filters: SegmentOption<HistoryFilter>[] = [
     { key: "todas", label: "Todas" },
     { key: "minhas", label: "Minhas" },
-    { key: "combate", label: "Combate", disabled: !hasCombat && filter !== "combate" },
+    { key: "combate", label: "Combate", disabled: !hasCombat && current !== "combate" },
     ...(isGm ? [{ key: "secretas" as const, label: "Secretas" }] : []),
+    { key: "pings", label: "Pings", disabled: !pingsOn },
   ];
   const filtered = items.filter((item) => {
+    if (item.type === "ping") {
+      if (!pingsOn) return false;
+      return (
+        current === "todas" ||
+        current === "pings" ||
+        (current === "minhas" && item.ping.userId === selfId)
+      );
+    }
+    if (current === "pings") return false;
     const secret = item.type === "roll" ? item.roll.secret : item.event.secret;
     const owner = item.type === "roll" ? item.roll.userId : item.event.userId;
-    if (filter === "combate") return item.type === "event";
-    return filter === "minhas" ? owner === selfId : filter === "secretas" ? secret : true;
+    if (current === "combate") return item.type === "event";
+    return current === "minhas" ? owner === selfId : current === "secretas" ? secret : true;
   });
   const shown = limit === undefined ? filtered : filtered.slice(-limit);
   // Combate lê-se do começo ao fim, com uma divisória âmbar a cada rodada.
-  const ordered = filter === "combate" ? shown : [...shown].reverse();
+  const ordered = current === "combate" ? shown : [...shown].reverse();
   return (
     <>
       <div className="filter-row">
@@ -387,7 +477,7 @@ export function HistoryPanel({
         <SegmentedFilter
           label="Filtrar histórico"
           options={filters}
-          value={filter}
+          value={current}
           onChange={setFilter}
           gm={isGm}
           size="sm"
@@ -400,11 +490,13 @@ export function HistoryPanel({
           icon="dice"
           title="Nada por aqui ainda"
           text={
-            filter === "secretas"
+            current === "secretas"
               ? "Nenhum registro secreto."
-              : filter === "combate"
-                ? "Nenhum acontecimento de combate ainda."
-                : "Role um dado ou comece um combate para ver aqui."
+              : current === "pings"
+                ? "Nenhum ping ainda."
+                : current === "combate"
+                  ? "Nenhum acontecimento de combate ainda."
+                  : "Role um dado ou comece um combate para ver aqui."
           }
         />
       ) : (
@@ -415,8 +507,9 @@ export function HistoryPanel({
                 <RollCard key={item.key} roll={item.roll} animate={item.key === animatedKey} />
               );
             }
+            if (item.type === "ping") return <PingRow key={item.key} ping={item.ping} />;
             const card = <EventCard key={item.key} event={item.event} />;
-            return filter === "combate" && item.event.kind === "turn"
+            return current === "combate" && item.event.kind === "turn"
               ? [
                   <li
                     key={`${item.key}-r`}

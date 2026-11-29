@@ -88,7 +88,9 @@ describe("catálogo de skills", () => {
     expect((await skill("PATCH", `/${b.id}`, { name: "FURTIVIDADE" })).status).toBe(409);
     const edited = await skill("PATCH", `/${a.id}`, { description: "Nova." });
     expect(edited.body).toMatchObject({ name: "Furtividade", description: "Nova." });
+    // Excluir só remove (fica nas fichas); "purge" exclui de vez.
     expect((await skill("DELETE", `/${a.id}`)).status).toBe(204);
+    expect((await skill("DELETE", `/${a.id}?purge=1`)).status).toBe(204);
     expect((await skill("DELETE", `/${a.id}`)).status).toBe(404);
     expect((await skill("PATCH", "/999", { name: "Z" })).status).toBe(404);
   });
@@ -205,6 +207,36 @@ describe("skills na ficha", () => {
       skills: [{ name: "Gíria de rua", stat: "COOL", level: 4 }],
     });
     expect(kept.ok && kept.character.data.skills).toHaveLength(1);
+  });
+
+  it("removida fica na ficha com o nível congelado; ninguém a acrescenta; restaurar devolve", async () => {
+    const { sheet, player } = await setup();
+    await patch(player, sheet.id, { skills: [{ name: "Furtividade", stat: "DEX", level: 2 }] });
+    const listed = (await skill<SkillCatalogEntry[]>("GET", "")).body[0]!;
+    expect((await skill("DELETE", `/${listed.id}`)).status).toBe(204);
+    const all = (await skill<SkillCatalogEntry[]>("GET", "")).body;
+    expect(all[0]).toMatchObject({ removed: true, usedBy: 1 });
+    // O jogador tenta subir o nível: continua 2.
+    const frozen = await patch(player, sheet.id, {
+      skills: [{ name: "Furtividade", stat: "DEX", level: 5 }],
+    });
+    expect(frozen.ok && frozen.character.data.skills).toEqual([
+      { name: "Furtividade", stat: "DEX", level: 2 },
+    ]);
+    // Com gente usando, não exclui de vez.
+    expect((await skill("DELETE", `/${listed.id}?purge=1`)).status).toBe(409);
+    expect((await skill("POST", `/${listed.id}/restore`)).body).toMatchObject({ removed: false });
+  });
+
+  it("skill do livro não é editada nem excluída; duplicar cria uma cópia editável", async () => {
+    await skill("POST", "/import-defaults");
+    const book = (await skill<SkillCatalogEntry[]>("GET", "")).body.find((s) => s.book)!;
+    expect(book).toBeDefined();
+    expect((await skill("PATCH", `/${book.id}`, { name: "Outra" })).status).toBe(403);
+    expect((await skill("DELETE", `/${book.id}`)).status).toBe(403);
+    const copy = await skill("POST", `/${book.id}/duplicate`);
+    expect(copy.status).toBe(201);
+    expect(copy.body).toMatchObject({ name: `${book.name} (cópia)`, book: false, stat: book.stat });
   });
 
   it("o mestre cria skills livres na ficha", async () => {

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { initials, type TokenCondition, type TokenView } from "@vtt/shared";
+import { initials, TOKEN_NOTE_MAX_LENGTH, type TokenCondition, type TokenView } from "@vtt/shared";
 import { Vital } from "./CharacterSheet";
-import { Badge, Button, Card, IconButton } from "./ui";
+import { Icon } from "./icons";
+import { Badge, Button, Card, IconButton, MoreMenu, type MenuItem } from "./ui";
 
 const CONDITION_LABEL: Record<TokenCondition, string> = {
   standing: "Em pé",
@@ -9,8 +10,103 @@ const CONDITION_LABEL: Record<TokenCondition, string> = {
   down: "Caído",
 };
 
+/**
+ * Nota do mestre (prancha 30, seção 02): bloco com faixa magenta e selo "Só mestre". Vazia mostra só
+ * "Adicionar nota"; com texto, itálico com "Editar"; editando, campo com contador até 200,
+ * Salvar e Cancelar (Ctrl+Enter salva). O jogador nunca recebe este bloco.
+ */
+function GmNote({ value, onSave }: { value: string; onSave: (text: string) => Promise<void> }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
+  const save = async () => {
+    if (draft === null) return;
+    setSaving(true);
+    setError(false);
+    try {
+      await onSave(draft.trim());
+      setDraft(null);
+    } catch {
+      setError(true);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className={`gm-note${error ? " error" : ""}`}>
+      <div className="gm-note-head">
+        <Icon name="note" size={14} />
+        <span className="gm-note-title">Nota do mestre</span>
+        <span className="grow" />
+        <Badge tone="gm" icon="eyeoff">
+          Só mestre
+        </Badge>
+      </div>
+      {draft !== null ? (
+        <>
+          <textarea
+            className="gm-note-input"
+            aria-label="Nota do mestre"
+            rows={3}
+            autoFocus
+            maxLength={TOKEN_NOTE_MAX_LENGTH}
+            value={draft}
+            disabled={saving}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void save();
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setDraft(null);
+              }
+            }}
+          />
+          {error && (
+            <span className="field-msg" role="alert">
+              <Icon name="alert" size={14} />
+              Não foi possível salvar a nota.
+            </span>
+          )}
+          <div className="gm-note-foot">
+            {saving ? (
+              <span className="details">Salvando…</span>
+            ) : (
+              <span className="mono details">
+                {draft.length}/{TOKEN_NOTE_MAX_LENGTH}
+              </span>
+            )}
+            <span className="grow" />
+            <Button size="sm" variant="ghost" disabled={saving} onClick={() => setDraft(null)}>
+              Cancelar
+            </Button>
+            <Button size="sm" variant="primary" disabled={saving} onClick={() => void save()}>
+              Salvar
+            </Button>
+          </div>
+        </>
+      ) : value ? (
+        <>
+          <p className="gm-note-text">“{value}”</p>
+          <div className="gm-note-foot">
+            <span className="grow" />
+            <Button size="sm" variant="ghost" icon="note" onClick={() => setDraft(value)}>
+              Editar
+            </Button>
+          </div>
+        </>
+      ) : (
+        <div className="gm-note-foot">
+          <Button size="sm" variant="ghost" icon="plus" onClick={() => setDraft("")}>
+            Adicionar nota
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Miniatura do token: círculo (jogador) ou hexágono (NPC), com o anel hostil e o X de derrotado. */
-function Thumb({ token, size = 48 }: { token: TokenView; size?: number }) {
+export function Thumb({ token, size = 48 }: { token: TokenView; size?: number }) {
   const [broken, setBroken] = useState(false);
   const npc = token.ownerId === null;
   const fill = token.defeated ? "var(--surface-3)" : token.color;
@@ -83,6 +179,10 @@ export function TokenCard({
   onCenter,
   onClose,
   popover = false,
+  isGm = false,
+  moreItems,
+  onSaveNote,
+  actionError,
 }: {
   token: TokenView;
   selfId: number;
@@ -93,6 +193,14 @@ export function TokenCard({
   onClose: () => void;
   /** PC: cartão solto sobre o mapa, ancorado no token (sem a alça de arrastar nem o botão de ficha). */
   popover?: boolean;
+  /** Mestre: vê os números de todos e abre qualquer ficha. */
+  isGm?: boolean;
+  /** Itens do botão "Mais" (prancha 30). Sem itens, o botão não aparece. */
+  moreItems?: MenuItem[];
+  /** Mestre: nota do token de NPC com ficha. */
+  onSaveNote?: (text: string) => Promise<void>;
+  /** Erro de uma ação do menu "Mais" (faixa vermelha no pé). */
+  actionError?: string;
 }) {
   const mine = token.ownerId === selfId;
   const isPlayerToken = token.ownerId !== null;
@@ -112,12 +220,14 @@ export function TokenCard({
   const noSheet = token.characterId === null && !token.hostile;
   // O HP de personagem de jogador é público (o servidor já não envia o de NPC); hostil nunca.
   const numbers =
-    (mine || (isPlayerToken && !token.hostile)) &&
+    (isGm || mine || (isPlayerToken && !token.hostile)) &&
     token.hp !== null &&
     token.hp.max > 0 &&
     !token.defeated;
   // SP dos personagens de jogador aparece para todos os jogadores; o de NPC e hostil só para o mestre.
-  const sp = !token.hostile && isPlayerToken && !token.defeated ? token.sp : null;
+  const sp = (isGm || (!token.hostile && isPlayerToken)) && !token.defeated ? token.sp : null;
+  const canOpenSheet = token.characterId !== null && (isGm || mine);
+  const showNote = isGm && onSaveNote && token.ownerId === null;
 
   return (
     <div
@@ -136,6 +246,11 @@ export function TokenCard({
               {token.defeated && <Badge tone="danger">Derrotado</Badge>}
               {mine && <Badge tone="accent">Você</Badge>}
               {token.hostile && <Badge tone="danger">Hostil</Badge>}
+              {isGm && token.hidden && (
+                <Badge tone="gm" icon="eyeoff">
+                  Oculto
+                </Badge>
+              )}
               {noSheet && !token.defeated && <Badge>Sem ficha</Badge>}
               <Badge tone={isPlayerToken ? "muted" : "gm"}>
                 {isPlayerToken ? "Jogador" : "NPC"}
@@ -163,6 +278,7 @@ export function TokenCard({
             <b>{CONDITION_LABEL[state]}</b>
           </div>
         )}
+        {showNote && <GmNote value={token.gmNote} onSave={onSaveNote} />}
         {noSheet && !token.defeated && (
           <p className="details">
             {mine
@@ -175,23 +291,39 @@ export function TokenCard({
             <Button
               variant="primary"
               size="sm"
-              icon={mine && token.characterId !== null ? "sheet" : "lock"}
-              disabled={!(mine && token.characterId !== null)}
+              icon={canOpenSheet ? "sheet" : "lock"}
+              disabled={!canOpenSheet}
               onClick={onOpenSheet}
             >
               Ver ficha
             </Button>
             {onCenter && (
               <Button variant="ghost" size="sm" icon="fit" onClick={onCenter}>
-                Centralizar no mapa
+                Centralizar
               </Button>
+            )}
+            {moreItems && moreItems.length > 0 && (
+              <span className="token-card-more">
+                <MoreMenu label="Mais ações" items={moreItems} />
+              </span>
             )}
           </div>
         )}
-        {!popover && mine && token.characterId !== null && (
-          <Button variant="primary" size="lg" block icon="sheet" onClick={onOpenSheet}>
-            Abrir ficha
-          </Button>
+        {!popover && (canOpenSheet || (moreItems && moreItems.length > 0)) && (
+          <div className="token-card-actions mobile">
+            {canOpenSheet && (
+              <Button variant="primary" size="lg" block icon="sheet" onClick={onOpenSheet}>
+                Abrir ficha
+              </Button>
+            )}
+            {moreItems && moreItems.length > 0 && <MoreMenu label="Mais ações" items={moreItems} />}
+          </div>
+        )}
+        {actionError && (
+          <div className="token-card-error" role="alert">
+            <Icon name="alert" size={14} />
+            {actionError}
+          </div>
         )}
       </Card>
     </div>
