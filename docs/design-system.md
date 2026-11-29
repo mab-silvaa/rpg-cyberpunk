@@ -58,9 +58,9 @@ Aplicadas no código (um PR só reuniu estas peças e os PRs 16 a 20):
 ## O que ficou de fora ou difere das pranchas 19 a 27
 
 1. **HP em número no cartão do token (27):** o design diz que o HP em número é só do dono e do mestre. O app segue a decisão anterior do Matheus (HP de personagem de jogador é público em números). Se quiser a regra do design, é mudar o `forUser` do servidor e o cartão.
-2. **Cursor:** não há o estado "sem sinal" (cinza, congela e some em 3 s); quem perde a conexão some na hora. Não existe a prévia do mestre a 55 % sobre a fog (o mestre não vê o próprio cursor).
+2. **Cursor:** (entregue: "sem sinal" cinza que some em 3 s e prévia do mestre a 55 % quando os jogadores não o veem).
 3. **Pings:** não há registro de cada ping no histórico do mestre (a prancha só sugere); o ícone do ping de "Atenção" e os demais saem de `icons.tsx`; a roda não tem o estado de foco do teclado nem a lista de teclas em conflito além das reservadas; o "Som dos pings" é um bipe curto simples (sem arquivo de áudio).
-4. **Rolagem:** a animação roda só no cartão do histórico (painel lateral); a barra de dados sobre o mapa continua mostrando a última rolagem sem animar. O aviso de cartão novo com bolinha na aba já existia.
+4. **Rolagem:** a animação roda no cartão do histórico e também na "última rolagem" da barra de dados. O aviso de cartão novo com bolinha na aba já existia.
 5. **Combate:** o servidor não registra quem causou o dano, a arma, os dados nem o SP absorvido, então o cartão mostra só "sofreu dano", valor e HP antes e depois; falta o selo "Desfeito pelo mestre" e o estado de erro do cartão. Os outros jogadores veem o dano de NPC como secreto (só mestre), como antes, e não a palavra "ficou ferido".
 6. **Ficha (21):** foi mantida a folha atual (faixa, abas, blocos) com as abas, os ícones, os contadores e a faixa de vida do design; não foi refeito o layout de "página do Notion" de 920 px com título grande, nem os estados de carregando e erro ao abrir, nem a lembrança da aba aberta entre aberturas, nem a aba apagada quando o recurso não existe.
 7. **Janela solta (22):** o menu "Abrir em janela" abre uma janela do navegador de 1100 × 900 (o design pede 520 px, mínimo 420); "Abrir aqui" no aviso de bloqueio é só continuar com a ficha aberta, e o botão da janela solta não vira ciano nem traz a janela para a frente.

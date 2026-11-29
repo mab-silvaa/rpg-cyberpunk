@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   CURSOR_IDLE_FADE_MS,
   CURSOR_IDLE_GONE_MS,
+  CURSOR_LOST_MS,
   PING_GM_MS,
   PING_LABELS,
   PING_PLAYER_MS,
@@ -164,6 +165,8 @@ interface Props {
   pings: PingEntry[];
   seeCursors: boolean;
   seePings: boolean;
+  /** Mestre: onde o próprio cursor está quando os jogadores não o veem (sobre a fog ou em prévia). */
+  selfGhost?: { x: number; y: number } | null;
   /** Clicar num ping fora da tela leva o mapa até ele. */
   onCenter: (x: number, y: number) => void;
 }
@@ -181,6 +184,7 @@ export function PointerLayer({
   pings,
   seeCursors,
   seePings,
+  selfGhost = null,
   onCenter,
 }: Props) {
   const now = useNow(true);
@@ -209,7 +213,7 @@ export function PointerLayer({
         (c) =>
           c.point.sceneId === sceneId &&
           c.point.userId !== selfId &&
-          now - c.at < CURSOR_IDLE_GONE_MS,
+          (c.lostAt ? now - c.lostAt < CURSOR_LOST_MS : now - c.at < CURSOR_IDLE_GONE_MS),
       )
     : [];
   const livePings = seePings
@@ -220,14 +224,35 @@ export function PointerLayer({
 
   return (
     <div className="pointer-layer" aria-hidden={liveCursors.length + livePings.length === 0}>
-      {liveCursors.map(({ point, at }) => {
+      {selfGhost &&
+        (() => {
+          const { sx, sy, inside } = place(selfGhost.x, selfGhost.y);
+          if (!inside) return null;
+          return (
+            <div
+              key="self-ghost"
+              className={`cursor ${sx > size.width - 150 ? "flip" : ""}`}
+              style={{ left: sx, top: sy, opacity: 0.55 }}
+            >
+              <CursorArrow color={GM_COLOR} gm />
+              <div className="cursor-tag">
+                <PointerTag color={GM_COLOR} gm>
+                  Mestre
+                </PointerTag>
+              </div>
+            </div>
+          );
+        })()}
+      {liveCursors.map(({ point, at, lostAt }) => {
         const user = byId.get(point.userId);
         const gm = user?.isGm ?? false;
-        const color = userColor(point.userId, gm, users);
+        const lost = lostAt !== undefined;
+        const color = lost ? "#6B7385" : userColor(point.userId, gm, users);
         const { sx, sy, inside } = place(point.x, point.y);
         const idle = now - at;
-        const opacity = idle >= CURSOR_IDLE_FADE_MS ? 0.5 : 1;
-        const name = gm ? "Mestre" : (user?.name ?? "?");
+        const opacity = lost || idle >= CURSOR_IDLE_FADE_MS ? 0.5 : 1;
+        const base = gm ? "Mestre" : (user?.name ?? "?");
+        const name = lost ? `${base} · sem sinal` : base;
         if (!inside) {
           const edge = clamp(sx, sy);
           return (

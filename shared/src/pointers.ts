@@ -27,6 +27,8 @@ export const PING_COOLDOWN_MS = 2000;
 /** Cursor parado esmaece em 3 s e some em 6 s. */
 export const CURSOR_IDLE_FADE_MS = 3000;
 export const CURSOR_IDLE_GONE_MS = 6000;
+/** Cursor de quem perdeu a conexão: fica cinza e parado e some em 3 s. */
+export const CURSOR_LOST_MS = 3000;
 
 export const isPingKind = (value: unknown): value is PingKind =>
   typeof value === "string" && (PING_KINDS as readonly string[]).includes(value);
