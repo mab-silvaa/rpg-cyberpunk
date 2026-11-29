@@ -72,6 +72,8 @@ export class Initiative {
   constructor(
     private db: Database.Database,
     private isDefeated: (tokenId: number) => boolean = () => false,
+    /** `isHidden` diz se o token ligado a uma entrada está oculto: o jogador nunca vê a entrada dele. */
+    private isHidden: (tokenId: number) => boolean = () => false,
   ) {}
 
   /** Entradas na ordem de jogo: maior valor primeiro, sem valor no fim, empate pela ordem de entrada. */
@@ -107,7 +109,9 @@ export class Initiative {
     const { round, activeId } = this.state();
     const entries = this.entries();
     if (isGm) return { round, activeId, entries };
-    const visible = entries.filter((e) => !e.hidden).map((e) => ({ ...e, value: null }));
+    const visible = entries
+      .filter((e) => !e.hidden && !(e.tokenId !== null && this.isHidden(e.tokenId)))
+      .map((e) => ({ ...e, value: null }));
     return {
       round,
       activeId: visible.some((e) => e.id === activeId) ? activeId : null,

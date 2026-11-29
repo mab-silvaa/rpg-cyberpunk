@@ -22,7 +22,7 @@ export function InitiativeBar({ initiative, isGm }: { initiative: InitiativeView
     <div className="init-bar" aria-label="Iniciativa">
       <div className="init-round">
         <span className="t-label" style={{ fontSize: 10 }}>
-          Rodada
+          Turno
         </span>
         <b>{started ? initiative.round : "–"}</b>
       </div>
@@ -74,7 +74,7 @@ export function InitiativeList({ initiative }: { initiative: InitiativeView }) {
   const { alive, defeated } = splitDefeated(initiative);
   return (
     <Panel
-      title={`Iniciativa${initiative.round > 0 ? ` · rodada ${initiative.round}` : ""}`}
+      title={`Iniciativa${initiative.round > 0 ? ` · turno ${initiative.round}` : ""}`}
       count={initiative.entries.length}
     >
       <ol className="list" style={{ listStyle: "none", padding: 0 }}>
@@ -167,7 +167,7 @@ export function InitiativeControls({
   const { alive, defeated } = splitDefeated(initiative);
   return (
     <Panel
-      title={`Combate${started ? ` · rodada ${initiative.round}` : ""}`}
+      title={`Combate${started ? ` · turno ${initiative.round}` : ""}`}
       gm
       count={initiative.entries.length}
     >

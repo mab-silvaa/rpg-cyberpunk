@@ -125,6 +125,26 @@ export class Scenes {
     return row ? toSummary(row as SceneRow) : null;
   }
 
+  /** O mestre escondeu o mapa dos jogadores? (Fica salvo no banco; vale para qualquer cena ativa.) */
+  isHidden(): boolean {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'map_hidden'").get() as
+      { value: string } | undefined;
+    return row?.value === "1";
+  }
+
+  setHidden(hidden: boolean): void {
+    this.db
+      .prepare(
+        "INSERT INTO meta (key, value) VALUES ('map_hidden', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      )
+      .run(hidden ? "1" : "0");
+  }
+
+  /** A cena que os jogadores veem agora: a ativa, a não ser que o mapa esteja escondido. */
+  visibleActive(): SceneSummary | null {
+    return this.isHidden() ? null : this.active();
+  }
+
   /** Cria a cena. A primeira cena do jogo já nasce ativa. Devolve null se a imagem não existe. */
   create(input: SceneInput): SceneSummary | null {
     if (input.imageId != null && !this.images.byId(input.imageId)) return null;

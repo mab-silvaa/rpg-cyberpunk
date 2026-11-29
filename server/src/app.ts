@@ -1,5 +1,5 @@
 import { Pointers } from "./pointers.js";
-import { lastBackupAt } from "./backup.js";
+import { createBackup, lastBackupAt } from "./backup.js";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -8,6 +8,7 @@ import { Server, type Socket } from "socket.io";
 import type Database from "better-sqlite3";
 import type {
   ApiError,
+  BackupSaved,
   CombatEventInput,
   ClientToServerEvents,
   HealthResponse,
@@ -42,7 +43,7 @@ import {
 import { normalizeName, Presence, Users } from "./users.js";
 import { Images } from "./images.js";
 import { registerMapRoutes, registerMapSocket, snapshotFor } from "./map.js";
-import { Scenes } from "./scenes.js";
+import { Scenes, toView } from "./scenes.js";
 import {
   CharacterHub,
   Characters,
@@ -129,7 +130,11 @@ export function createApp(config: Config, db: Database.Database): AppContext {
   const fog = new Fog(db);
   const rolls = new Rolls(db);
   const combatLog = new CombatLog(db);
-  const initiative = new Initiative(db, (tokenId) => tokens.byId(tokenId)?.defeated ?? false);
+  const initiative = new Initiative(
+    db,
+    (tokenId) => tokens.byId(tokenId)?.defeated ?? false,
+    (tokenId) => tokens.byId(tokenId)?.hidden ?? false,
+  );
   const notes = new Notes(db);
   const skillCatalog = new SkillCatalog(db);
   const characters = new Characters(db, users, skillCatalog);
@@ -142,6 +147,7 @@ export function createApp(config: Config, db: Database.Database): AppContext {
   const pointers = new Pointers({
     io,
     activeSceneId: () => scenes.active()?.id ?? null,
+    visibleSceneId: () => scenes.visibleActive()?.id ?? null,
     fogOf: (sceneId) => fog.state(sceneId),
   });
   const tokenHub = new TokenHub(io, tokens, () => broadcastInitiative());
@@ -304,6 +310,23 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     res.json({ lastBackupAt: lastBackupAt(config.dataDir) });
   });
 
+  // "Salvar": backup manual agora (o mesmo de `npm run backup`), na pasta de backups.
+  app.post("/api/backup", requireGm, async (_req, res) => {
+    try {
+      const now = new Date();
+      const result = await createBackup(config.dataDir, config.backupDir, now);
+      const body: BackupSaved = {
+        file: path.basename(result.file),
+        at: now.toISOString(),
+        uploads: result.uploads,
+        bytes: result.bytes,
+      };
+      res.status(201).json(body);
+    } catch {
+      fail(res, 500, "Não consegui salvar agora. Tente de novo ou rode npm run backup");
+    }
+  });
+
   app.get("/api/tunnel", requireGm, async (_req, res) => {
     const info = await readTunnel(config.tunnelMetricsUrl);
     res.json(info);
@@ -320,10 +343,21 @@ export function createApp(config: Config, db: Database.Database): AppContext {
       // Ao trocar de cena, as réguas da cena antiga somem.
       clearRulers();
       fog.invalidate();
-      io.emit("scene:update", scene);
-      const active = scenes.active();
-      const activeFog = active ? fog.state(active.id) : null;
-      if (activeFog) io.to("players").emit("fog:set", activeFog);
+      // Mapa escondido: os jogadores ficam como se não houvesse cena ativa.
+      io.to("gm").emit("scene:update", scene);
+      io.to("players").emit("scene:update", scenes.isHidden() ? null : scene);
+      const visible = scenes.visibleActive();
+      const visibleFog = visible ? fog.state(visible.id) : null;
+      if (visibleFog) io.to("players").emit("fog:set", visibleFog);
+      tokenHub.resync();
+    },
+    isMapHidden: () => scenes.isHidden(),
+    onMapHiddenChange: () => {
+      io.to("gm").emit("map:hidden", scenes.isHidden());
+      const visible = scenes.visibleActive();
+      io.to("players").emit("scene:update", visible ? toView(visible) : null);
+      const visibleFog = visible ? fog.state(visible.id) : null;
+      if (visibleFog) io.to("players").emit("fog:set", visibleFog);
       tokenHub.resync();
     },
   });
@@ -402,7 +436,8 @@ export function createApp(config: Config, db: Database.Database): AppContext {
           kind: "turn",
           actor: active.name,
           round: view.round,
-          secret: active.hidden,
+          secret:
+            active.hidden || (active.tokenId !== null && !!tokens.byId(active.tokenId)?.hidden),
         });
       }
     },
@@ -413,12 +448,12 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     requireGm,
     onSet: (state) => {
       io.to("gm").emit("fog:set", state);
-      if (scenes.active()?.id === state.sceneId) io.to("players").emit("fog:set", state);
+      if (scenes.visibleActive()?.id === state.sceneId) io.to("players").emit("fog:set", state);
       tokenHub.refresh();
     },
     onAdd: (sceneId, shape) => {
       io.to("gm").emit("fog:add", sceneId, shape);
-      if (scenes.active()?.id === sceneId) io.to("players").emit("fog:add", sceneId, shape);
+      if (scenes.visibleActive()?.id === sceneId) io.to("players").emit("fog:add", sceneId, shape);
       tokenHub.refresh();
     },
   });
@@ -442,11 +477,12 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     void socket.join(user.isGm ? "gm" : "players");
     presence.add(user.id, socket.id);
     socket.emit("server:hello", { version: config.version, user });
-    const activeFog = scenes.active() ? fog.state(scenes.active()!.id) : null;
+    const sceneForUser = user.isGm ? scenes.active() : scenes.visibleActive();
+    const activeFog = sceneForUser ? fog.state(sceneForUser.id) : null;
     socket.emit(
       "state:snapshot",
       snapshotFor(
-        scenes.active(),
+        sceneForUser,
         rulers,
         tokenHub.attach(socket),
         user.isGm ? fog.all() : activeFog ? [activeFog] : [],
@@ -454,9 +490,10 @@ export function createApp(config: Config, db: Database.Database): AppContext {
         combatLog.recent(user.isGm),
         characters.forUser(user),
         initiative.view(user.isGm),
+        user.isGm && scenes.isHidden(),
       ),
     );
-    registerMapSocket(socket, rulers);
+    registerMapSocket(socket, rulers, () => scenes.isHidden());
     pointers.register(socket);
     if (user.isGm) socket.emit("ping:muted", pointers.mutedIds());
     registerTokenSocket(socket, tokens, tokenHub);

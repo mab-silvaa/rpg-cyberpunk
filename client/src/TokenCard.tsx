@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { initials, TOKEN_NOTE_MAX_LENGTH, type TokenCondition, type TokenView } from "@vtt/shared";
+import {
+  initials,
+  TOKEN_NOTE_MAX_LENGTH,
+  tokenShapeOf,
+  type TokenCondition,
+  type TokenShapeKind,
+  type TokenView,
+} from "@vtt/shared";
 import { Vital } from "./CharacterSheet";
 import { Icon } from "./icons";
 import { Badge, Button, Card, IconButton, MoreMenu, type MenuItem } from "./ui";
@@ -105,15 +112,41 @@ function GmNote({ value, onSave }: { value: string; onSave: (text: string) => Pr
   );
 }
 
-/** Miniatura do token: círculo (jogador) ou hexágono (NPC), com o anel hostil e o X de derrotado. */
+/** Pontos da forma na miniatura de 48 px (raio 15 em volta de 24, 24); o círculo não tem pontos. */
+function thumbPoints(shape: TokenShapeKind): string | null {
+  const at = (pts: number[]): string => {
+    const out: string[] = [];
+    for (let i = 0; i < pts.length; i += 2) {
+      out.push(`${(24 + pts[i]!).toFixed(1)},${(24 + pts[i + 1]!).toFixed(1)}`);
+    }
+    return out.join(" ");
+  };
+  switch (shape) {
+    case "hexagon":
+      return at(
+        Array.from({ length: 6 }, (_, i) => {
+          const a = Math.PI / 6 + (i * Math.PI) / 3;
+          return [15 * Math.cos(a), 15 * Math.sin(a)];
+        }).flat(),
+      );
+    case "square":
+      return at([-13.2, -13.2, 13.2, -13.2, 13.2, 13.2, -13.2, 13.2]);
+    case "diamond":
+      return at([0, -16.8, 16.8, 0, 0, 16.8, -16.8, 0]);
+    case "triangle":
+      return at([0, -16.5, 14.7, 9.3, -14.7, 9.3]);
+    default:
+      return null;
+  }
+}
+
+/** Miniatura do token na forma dele, com o anel hostil e o X de derrotado. */
 export function Thumb({ token, size = 48 }: { token: TokenView; size?: number }) {
   const [broken, setBroken] = useState(false);
-  const npc = token.ownerId === null;
+  const shape = tokenShapeOf(token);
+  const npc = shape === "hexagon";
   const fill = token.defeated ? "var(--surface-3)" : token.color;
-  const hex = Array.from({ length: 6 }, (_, i) => {
-    const a = Math.PI / 6 + (i * Math.PI) / 3;
-    return `${24 + 15 * Math.cos(a)},${24 + 15 * Math.sin(a)}`;
-  }).join(" ");
+  const polygon = thumbPoints(shape);
   if (token.imageUrl && !broken) {
     return (
       <span
@@ -137,8 +170,8 @@ export function Thumb({ token, size = 48 }: { token: TokenView; size?: number })
           strokeDasharray={token.defeated ? "4 3" : undefined}
         />
       )}
-      {npc ? (
-        <polygon points={hex} fill={fill} stroke="var(--bg)" strokeWidth={2} />
+      {polygon ? (
+        <polygon points={polygon} fill={fill} stroke="var(--bg)" strokeWidth={2} />
       ) : (
         <circle cx={24} cy={24} r={15} fill={fill} stroke="var(--bg)" strokeWidth={2} />
       )}

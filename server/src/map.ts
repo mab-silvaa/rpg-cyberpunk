@@ -32,6 +32,10 @@ export interface MapDeps {
   requireGm: Middleware;
   /** Avisa todos os conectados de que a cena ativa mudou. */
   emitScene: (scene: SceneView | null) => void;
+  /** O mestre escondeu o mapa dos jogadores? */
+  isMapHidden: () => boolean;
+  /** O mestre escondeu ou mostrou o mapa: avisa o mestre e refaz o que os jogadores veem. */
+  onMapHiddenChange: () => void;
 }
 
 const fail = (res: Response, status: number, error: string): void => {
@@ -83,6 +87,22 @@ export function registerMapRoutes(deps: MapDeps): {
     deps.emitScene(scenes.active() ? toView(scenes.active()!) : null);
     res.status(status).json(scenes.list());
   };
+
+  app.get("/api/map/hidden", requireGm, (_req, res) => {
+    res.json({ hidden: deps.isMapHidden() });
+  });
+
+  // "Esconder mapa": os jogadores ficam sem cena (e sem tokens, fog e cursor do mestre) até o mestre mostrar.
+  app.put("/api/map/hidden", requireGm, (req, res) => {
+    const hidden = (req.body as { hidden?: unknown } | undefined)?.hidden;
+    if (typeof hidden !== "boolean") return fail(res, 400, "hidden deve ser verdadeiro ou falso");
+    if (hidden !== deps.isMapHidden()) {
+      scenes.setHidden(hidden);
+      rulers.clear();
+      deps.onMapHiddenChange();
+    }
+    res.json({ hidden });
+  });
 
   app.get("/api/scenes", requireGm, (_req, res) => {
     res.json(scenes.list());
@@ -140,6 +160,7 @@ export function snapshotFor(
   events: CombatEvent[],
   characters: CharacterView[],
   initiative: InitiativeView,
+  mapHidden = false,
 ): StateSnapshot {
   return {
     scene: scene ? toView(scene) : null,
@@ -150,11 +171,16 @@ export function snapshotFor(
     events,
     characters,
     initiative,
+    mapHidden,
   };
 }
 
 /** Eventos de mapa por conexão: régua. */
-export function registerMapSocket(socket: VttSocket, rulers: Map<string, RulerState>): void {
+export function registerMapSocket(
+  socket: VttSocket,
+  rulers: Map<string, RulerState>,
+  isMapHidden: () => boolean = () => false,
+): void {
   const { user } = socket.data;
   socket.on("ruler:update", (raw) => {
     const line = raw === null ? null : parseRuler(raw);
@@ -162,7 +188,9 @@ export function registerMapSocket(socket: VttSocket, rulers: Map<string, RulerSt
     if (line) {
       const state: RulerState = { ...line, userId: user.id, name: user.name };
       rulers.set(socket.id, state);
-      socket.broadcast.emit("ruler:update", user.id, state);
+      // Mapa escondido: a régua do mestre fica só com ele.
+      if (user.isGm && isMapHidden()) socket.to("gm").emit("ruler:update", user.id, state);
+      else socket.broadcast.emit("ruler:update", user.id, state);
     } else if (rulers.delete(socket.id)) {
       socket.broadcast.emit("ruler:update", user.id, null);
     }

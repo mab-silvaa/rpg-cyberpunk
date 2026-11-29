@@ -19,6 +19,7 @@ import type {
   SceneSummary,
   TokenInput,
   TokenView,
+  BackupSaved,
   BackupStatus,
   TunnelInfo,
   User,
@@ -85,6 +86,10 @@ export const api = {
   rename: (id: number, name: string) =>
     request<PresenceUser[]>("PATCH", `/api/users/${id}`, { name }),
   kick: (id: number) => request<void>("DELETE", `/api/users/${id}`),
+  /** "Salvar": faz um backup manual agora. */
+  saveBackup: () => request<BackupSaved>("POST", "/api/backup"),
+  setMapHidden: (hidden: boolean) =>
+    request<{ hidden: boolean }>("PUT", "/api/map/hidden", { hidden }),
   backupStatus: () => request<BackupStatus>("GET", "/api/backup-status"),
   tunnel: () => request<TunnelInfo>("GET", "/api/tunnel"),
   scenes: () => request<SceneSummary[]>("GET", "/api/scenes"),

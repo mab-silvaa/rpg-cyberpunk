@@ -3,6 +3,8 @@ import {
   TOKEN_NAME_MAX_LENGTH,
   TOKEN_SIZE_MAX,
   TOKEN_SIZE_MIN,
+  TOKEN_SHAPES,
+  tokenShapeOf,
   type CharacterData,
   type CharacterReply,
   type CharacterView,
@@ -10,6 +12,7 @@ import {
   type PresenceUser,
   type SceneView,
   type TokenInput,
+  type TokenShapeKind,
   type TokenView,
 } from "@vtt/shared";
 import { api } from "./api";
@@ -46,6 +49,8 @@ interface FormValues {
   name: string;
   size: number;
   color: string;
+  /** null = a forma padrão (círculo de jogador, hexágono de NPC). */
+  shape: TokenShapeKind | null;
   ownerId: number | null;
   characterId: number | null;
   hidden: boolean;
@@ -64,7 +69,20 @@ const OWNER_COLORS: { hex: string; name: string }[] = [
   { hex: "#f2f5ff", name: "Branco" },
   { hex: "#4d8bff", name: "Azul" },
   { hex: "#ff7ac8", name: "Rosa" },
+  // Mais quatro, tiradas das cores de estado do próprio sistema (danger, gm, ok e o texto suave).
+  { hex: "#ff5c6c", name: "Vermelho" },
+  { hex: "#ff4fa8", name: "Magenta" },
+  { hex: "#3ddc97", name: "Menta" },
+  { hex: "#a3acc7", name: "Cinza" },
 ];
+
+const SHAPE_LABELS: Record<TokenShapeKind, string> = {
+  circle: "Círculo",
+  hexagon: "Hexágono",
+  square: "Quadrado",
+  diamond: "Losango",
+  triangle: "Triângulo",
+};
 
 function ColorPicker({ value, onChange }: { value: string; onChange: (hex: string) => void }) {
   return (
@@ -112,6 +130,7 @@ function TokenForm({
   const [name, setName] = useState(initial?.name ?? "");
   const [size, setSize] = useState(initial?.size ?? 1);
   const [color, setColor] = useState(initial?.color ?? OWNER_COLORS[0]!.hex);
+  const [shape, setShape] = useState<TokenShapeKind | null>(initial?.shape ?? null);
   const [ownerId, setOwnerId] = useState<number | null>(initial?.ownerId ?? null);
   const [characterId, setCharacterId] = useState<number | null>(initial?.characterId ?? null);
   const [hidden, setHidden] = useState(initial?.hidden ?? false);
@@ -126,7 +145,7 @@ function TokenForm({
     setBusy(true);
     setError(undefined);
     try {
-      await onSubmit({ name, size, color, ownerId, characterId, hidden, hostile, image });
+      await onSubmit({ name, size, color, shape, ownerId, characterId, hidden, hostile, image });
       if (!initial) {
         setName("");
         setImage(undefined);
@@ -160,6 +179,20 @@ function TokenForm({
       </Field>
       <ColorPicker value={color} onChange={setColor} />
       <SelectField
+        label="Forma"
+        value={shape ?? ""}
+        onChange={(e) =>
+          setShape(e.target.value === "" ? null : (e.target.value as TokenShapeKind))
+        }
+      >
+        <option value="">Padrão (círculo de jogador, hexágono de NPC)</option>
+        {TOKEN_SHAPES.map((s) => (
+          <option key={s} value={s}>
+            {SHAPE_LABELS[s]}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField
         label="Quem move"
         value={ownerId ?? ""}
         onChange={(e) => setOwnerId(e.target.value === "" ? null : Number(e.target.value))}
@@ -191,7 +224,7 @@ function TokenForm({
         kind="token"
         title="Imagem do token"
         currentUrl={initial?.imageUrl ?? null}
-        shape={ownerId === null ? "hex" : "circle"}
+        shape={tokenShapeOf({ shape, ownerId }) === "hexagon" ? "hex" : "circle"}
         onChange={setImage}
         onBusy={setUploading}
       />
@@ -243,6 +276,7 @@ export function TokensPanel({
       name: values.name,
       size: values.size,
       color: values.color,
+      shape: values.shape,
       ownerId: values.ownerId,
       characterId: values.characterId,
       hidden: values.hidden,
