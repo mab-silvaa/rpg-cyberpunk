@@ -221,6 +221,23 @@ export function LastRoll({
   roll: RollResult | undefined;
   label?: string;
 }) {
+  // Rolagem nova gira o dado por 1,2 s (as mesmas fases do cartão do histórico); a que já
+  // estava na tela ao abrir não anima.
+  const [phase, setPhase] = useState<Phase>("done");
+  const [seenId, setSeenId] = useState(roll?.id);
+  if (roll && roll.id !== seenId) {
+    setSeenId(roll.id);
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) setPhase("rolling");
+  }
+  useEffect(() => {
+    if (phase !== "rolling") return;
+    const reveal = setTimeout(() => setPhase("reveal"), REVEAL_MS);
+    const land = setTimeout(() => setPhase("done"), LAND_MS);
+    return () => {
+      clearTimeout(reveal);
+      clearTimeout(land);
+    };
+  }, [phase === "rolling"]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!roll) {
     return (
       <div className="dice-last">
@@ -230,22 +247,30 @@ export function LastRoll({
     );
   }
   const { tone } = rollInfo(roll);
+  const hidden = phase === "rolling";
   return (
     <div className="dice-last" aria-live="polite">
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <span className="t-label">{label}</span>
         <span style={{ flex: 1 }} />
-        <RollBadges roll={roll} />
+        {!hidden && <RollBadges roll={roll} />}
       </div>
       <div className="details t-mono">
         {roll.userName} · {roll.expression}
       </div>
-      <div className={`total-big total ${tone}`}>= {roll.total}</div>
-      <div className="roll-parts">
-        {roll.terms.map((t, i) => (
-          <TermDetail key={i} term={t} />
-        ))}
-      </div>
+      {phase !== "done" && <RollDie roll={roll} phase={phase} tone={tone} />}
+      {hidden ? (
+        <div className="total-big total muted">= …</div>
+      ) : (
+        <>
+          <div className={`total-big total ${tone}`}>= {roll.total}</div>
+          <div className="roll-parts">
+            {roll.terms.map((t, i) => (
+              <TermDetail key={i} term={t} />
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

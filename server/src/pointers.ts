@@ -78,7 +78,11 @@ export class Pointers {
       }
     });
     socket.on("cursor:hide", hide);
-    socket.on("disconnect", hide);
+    socket.on("disconnect", () => {
+      // Sem sinal: os outros veem o cursor congelar em cinza antes de sumir.
+      socket.broadcast.emit("cursor:lost", user.id);
+      hiddenFromPlayers = false;
+    });
 
     socket.on("ping:send", (raw, ack) => {
       const reply = typeof ack === "function" ? ack : () => undefined;

@@ -21,7 +21,7 @@ export interface BackupResult {
   bytes: number;
 }
 
-function stamp(date: Date): string {
+export function stamp(date: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}${p(date.getSeconds())}`;
 }
@@ -36,6 +36,7 @@ export async function createBackup(
   dataDir: string,
   outDir: string,
   now = new Date(),
+  options: { prefix?: string; record?: boolean } = {},
 ): Promise<BackupResult> {
   const dbPath = path.join(dataDir, "vtt.db");
   if (!fs.existsSync(dbPath)) throw new Error(`Banco não encontrado em ${dbPath}`);
@@ -78,13 +79,16 @@ export async function createBackup(
     files["manifest.json"] = new TextEncoder().encode(JSON.stringify(manifest, null, 2));
 
     fs.mkdirSync(outDir, { recursive: true });
-    const file = path.join(outDir, `salandra-backup-${stamp(now)}.zip`);
+    const file = path.join(outDir, `${options.prefix ?? "salandra-backup"}-${stamp(now)}.zip`);
     const data = zipSync(files);
     fs.writeFileSync(file, data);
-    fs.writeFileSync(
-      path.join(dataDir, LAST_BACKUP_FILE),
-      JSON.stringify({ at: now.toISOString(), file: path.basename(file) }),
-    );
+    // Só backups manuais zeram o aviso do painel; o autosave fica no mesmo disco.
+    if (options.record !== false) {
+      fs.writeFileSync(
+        path.join(dataDir, LAST_BACKUP_FILE),
+        JSON.stringify({ at: now.toISOString(), file: path.basename(file) }),
+      );
+    }
     return { file, uploads, bytes: data.length };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

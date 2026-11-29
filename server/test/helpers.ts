@@ -26,6 +26,9 @@ export async function startServer(overrides: Partial<Config> = {}): Promise<Test
     maxUploadMb: 15,
     trustProxy: false,
     tunnelMetricsUrl: undefined,
+    backupDir: path.join(dataDir, "backups"),
+    autosaveIntervalMin: 0,
+    autosaveKeep: 24,
     ...overrides,
   };
   const ctx = createApp(config, db);

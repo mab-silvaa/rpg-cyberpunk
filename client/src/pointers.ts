@@ -29,6 +29,8 @@ export interface CursorEntry {
   point: CursorPoint;
   /** Hora (ms) do último movimento. */
   at: number;
+  /** Hora (ms) em que a conexão caiu: o cursor fica cinza e parado. */
+  lostAt?: number;
 }
 
 export interface PingEntry extends PingEvent {

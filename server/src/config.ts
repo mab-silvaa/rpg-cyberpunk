@@ -17,6 +17,12 @@ export interface Config {
   trustProxy: boolean;
   /** Endereço do /quicktunnel do cloudflared, para descobrir o link público. */
   tunnelMetricsUrl: string | undefined;
+  /** Pasta dos backups (os autosaves ficam em auto/). */
+  backupDir: string;
+  /** Minutos entre autosaves; 0 desativa. */
+  autosaveIntervalMin: number;
+  /** Quantos autosaves manter. */
+  autosaveKeep: number;
 }
 
 /** Sobe pastas até achar o package.json raiz do monorepo (o que tem "workspaces"). */
@@ -66,5 +72,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxUploadMb: Number(env.MAX_UPLOAD_MB) > 0 ? Number(env.MAX_UPLOAD_MB) : 15,
     trustProxy: env.TRUST_PROXY === "1",
     tunnelMetricsUrl: env.TUNNEL_METRICS_URL || undefined,
+    backupDir: path.resolve(env.BACKUP_DIR ?? path.join(root, "backups")),
+    autosaveIntervalMin:
+      Number(env.AUTOSAVE_INTERVAL_MIN ?? 10) >= 0 ? Number(env.AUTOSAVE_INTERVAL_MIN ?? 10) : 10,
+    autosaveKeep: Number(env.AUTOSAVE_KEEP) >= 1 ? Math.floor(Number(env.AUTOSAVE_KEEP)) : 24,
   };
 }
