@@ -91,3 +91,26 @@ Aplicadas no código num PR só:
 1. **Roda de ping:** as cinco fatias ficam encostadas, separadas só pelo contorno de 1 px (a prancha 20 tinha um vão entre elas).
 2. **Atalho da roda:** além da tecla de ping e do botão Ping da barra, segurar **Alt e clicar no mapa** abre a roda no ponto do clique; soltar o mouse sobre o item envia, soltar no centro cancela. É o mesmo fluxo do botão, sem peça visual nova.
 3. **Barra de dados:** até 720 px de largura (era 560), dados rápidos esticam para ocupar a linha, "Última rolagem" com 260 px e o dado da animação ao lado do total, na mesma linha. O dado some ao fim da animação de 1,2 s, como no cartão do histórico (antes ficava preso na barra e esticava a coluna da direita).
+
+## Aba Ficha refeita nas medidas das pranchas 21, 31 e 32 (ajuste pedido pelo Matheus)
+
+A aba Ficha ainda usava a "folha" antiga (caixas coladas de 1 px, atributos em 10 colunas, campos de 100 % de largura). Agora segue as medidas do design:
+
+- **Conteúdo:** padding de 24 px em cima e 28 px nos lados e embaixo (16 px na janela estreita, ≤ 700 px), 28 px entre blocos e 12 px dentro de cada bloco (24 px entre blocos no estreito).
+- **Cabeçalho de seção (21):** quadrado ciano de 8 px, título em Chakra Petch, contador, linha fina que ocupa o resto e a ação sempre na ponta direita (`SectionHead`). "Editar máximos" e os botões do mestre nas skills ficam ali.
+- **Identificação (21):** bloco de iniciais de 64 px, nome grande editável, Role e Rank logo abaixo e as duas ações do jogo (Iniciativa ciano, Death Save vermelho) à direita. No estreito: bloco de 44 px, nome de 26 px e as ações numa linha inteira embaixo.
+- **Atributos (31):** grade de 5 fichinhas com 12 px de vão e filete ciano em cima (8 px e fonte menor no estreito).
+- **Vitais (32):** cartões e botões já eram os da proposta A. O que mudou: os cartões agora **crescem para preencher a linha** (a largura da prancha vira a mínima), então não sobra vão à direita; Luck e Death Save repartem a segunda linha. No celular o HP põe o número à esquerda e só − e + à direita, como no desenho.
+- **Máximos (32):** a grade usa o campo padrão (`TextField`) em 3 colunas (2 no celular).
+- **Skills (21):** linhas de 52 px dentro de uma caixa só (nome, selo de STAT, − nível +, total, dado, lixeira), sem cabeçalho de tabela; o seletor do catálogo (26) ocupa a linha de cima com o botão "Adicionar skill" ao lado. Abaixo de 520 px o selo de STAT some.
+- **História (21):** Lifepath e Notas viram linhas recolhíveis (seta, nome, prévia do texto); abertas, mostram o campo de texto.
+
+Sai do código: `Box`, a grade `p-grid` e as classes de linha de skill da folha antiga.
+
+### O que ainda difere ou depende do Design
+
+1. **Cartões que crescem:** a prancha 32 diz "a direita pode sobrar espaço" (cartões do tamanho do conteúdo). O Matheus achou isso estranho, então aqui os cartões preenchem a linha. Falta o Design confirmar ou desenhar essa variante (principalmente Luck e Death Save lado a lado).
+2. **Barra de cima, abas e cabeçalho fixos (21, 31):** no design a barra, o título e as abas ficam fixos e só o conteúdo rola; no app tudo rola junto e a faixa "SALANDRA · Ficha de personagem · Salvo" continua em vez do caminho "Fichas › Nome".
+3. **Busca e filtro "Todas / Com nível" nas skills da ficha (21):** não existem; o seletor do catálogo serve só para acrescentar.
+4. **Role e Rank:** no design são botões de menu; aqui são campos de texto/número, porque o Role é livre.
+5. **Estado "Gravemente ferido" no cabeçalho:** fica só no cartão de HP.
