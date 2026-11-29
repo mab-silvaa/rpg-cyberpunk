@@ -12,6 +12,8 @@ function renderInline(items: Inline[]): ReactNode[] {
         return <em key={i}>{renderInline(item.children)}</em>;
       case "code":
         return <code key={i}>{item.text}</code>;
+      case "break":
+        return <br key={i} />;
       case "link":
         return (
           <a key={i} href={item.href} target="_blank" rel="noopener noreferrer">
@@ -54,6 +56,6 @@ function renderBlock(block: Block, i: number): ReactNode {
 }
 
 /** Mostra Markdown sem nunca montar HTML a partir do texto. */
-export function Markdown({ source }: { source: string }) {
-  return <div className="markdown">{parseMarkdown(source).map(renderBlock)}</div>;
+export function Markdown({ source, hardBreaks }: { source: string; hardBreaks?: boolean }) {
+  return <div className="markdown">{parseMarkdown(source, { hardBreaks }).map(renderBlock)}</div>;
 }

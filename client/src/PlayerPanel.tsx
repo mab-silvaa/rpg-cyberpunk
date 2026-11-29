@@ -15,22 +15,25 @@ import { openSheetWindow } from "./SheetWindow";
 import { DiceTab, type Dice } from "./DicePanel";
 import { InitiativeList } from "./InitiativePanel";
 import { PlayersPanel } from "./PlayersPanel";
+import { PlayerNotesPanel } from "./playerNotes";
 import { CombatBlock, HistoryPanel, SheetOverlay, SheetSummary, StateBox } from "./Summary";
 import { Button, ErrorText, Tabs, type TabItem } from "./ui";
 
-export type PlayerTab = "mapa" | "dados" | "ficha" | "mesa" | "historico";
+export type PlayerTab = "mapa" | "dados" | "ficha" | "notas" | "mesa" | "historico";
 
-/** Celular: quatro destinos embaixo (Mapa, Dados, Ficha, Mesa). */
+/** Celular: destinos embaixo (Mapa, Dados, Ficha, Notas, Mesa). */
 export const PLAYER_TABS: TabItem<PlayerTab>[] = [
   { key: "mapa", label: "Mapa", icon: "map" },
   { key: "dados", label: "Dados", icon: "dice" },
   { key: "ficha", label: "Ficha", icon: "sheet" },
+  { key: "notas", label: "Notas", icon: "note" },
   { key: "mesa", label: "Mesa", icon: "users" },
 ];
 
-/** PC: duas abas com rótulo ao lado do mapa (prancha 11). */
+/** PC: abas com rótulo ao lado do mapa (prancha 11). */
 export const PLAYER_TABS_PC: TabItem<PlayerTab>[] = [
   { key: "ficha", label: "Ficha", icon: "sheet" },
+  { key: "notas", label: "Notas", icon: "note" },
   { key: "historico", label: "Histórico", icon: "clock" },
 ];
 
@@ -153,6 +156,8 @@ export function PlayerContent(props: Props) {
           </section>
         </>
       );
+    case "notas":
+      return <PlayerNotesPanel self={user} />;
     case "mesa":
       return <PlayersPanel self={user} players={props.players} />;
   }

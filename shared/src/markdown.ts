@@ -4,7 +4,9 @@ export type Inline =
   | { type: "bold"; children: Inline[] }
   | { type: "italic"; children: Inline[] }
   | { type: "code"; text: string }
-  | { type: "link"; href: string; children: Inline[] };
+  | { type: "link"; href: string; children: Inline[] }
+  /** Quebra de linha dentro do parágrafo (só com `hardBreaks`). */
+  | { type: "break" };
 
 export type Block =
   | { type: "heading"; level: 1 | 2 | 3; children: Inline[] }
@@ -65,13 +67,23 @@ export function parseInline(text: string, depth = 0): Inline[] {
   return out;
 }
 
-export function parseMarkdown(source: string): Block[] {
+export interface MarkdownOptions {
+  /** Cada Enter dentro de um parágrafo vira quebra de linha (o Markdown puro junta as linhas). */
+  hardBreaks?: boolean;
+}
+
+export function parseMarkdown(source: string, options: MarkdownOptions = {}): Block[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];
   let paragraph: string[] = [];
   const flushParagraph = (): void => {
     if (paragraph.length > 0) {
-      blocks.push({ type: "paragraph", children: parseInline(paragraph.join(" ")) });
+      const children = options.hardBreaks
+        ? paragraph.flatMap((row, i): Inline[] =>
+            i === 0 ? parseInline(row) : [{ type: "break" }, ...parseInline(row)],
+          )
+        : parseInline(paragraph.join(" "));
+      blocks.push({ type: "paragraph", children });
       paragraph = [];
     }
   };

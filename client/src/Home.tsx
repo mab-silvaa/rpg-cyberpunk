@@ -1,4 +1,5 @@
 import { useSkillCatalog } from "./skillCatalog";
+import { usePlayerNotes } from "./playerNotes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import {
@@ -140,6 +141,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   const [optionsOpen, setOptionsOpen] = useState(false);
   const { toast, show } = useToast();
   const { refresh: refreshSkills } = useSkillCatalog();
+  const { refresh: refreshNotes } = usePlayerNotes();
 
   useEffect(() => {
     const s: VttSocket = io();
@@ -168,6 +170,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     s.on("map:hidden", setMapHidden);
     s.on("initiative:set", setInitiative);
     s.on("skills:changed", refreshSkills);
+    s.on("notes:changed", refreshNotes);
     s.on("character:update", (c) => setCharacters((current) => upsertCharacter(current, c)));
     s.on("character:remove", (id) =>
       setCharacters((current) => current.filter((c) => c.id !== id)),
@@ -237,7 +240,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       s.disconnect();
       socketRef.current = null;
     };
-  }, [onLogout, refreshSkills]);
+  }, [onLogout, refreshSkills, refreshNotes]);
 
   useEffect(() => {
     if (user.isGm) void api.scenes().then(setScenes, () => undefined);
@@ -524,7 +527,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   );
 
   // PC: só Ficha e Histórico; o estado compartilhado com o celular cai em Ficha.
-  const pcTab: PlayerTab = playerTab === "historico" ? "historico" : "ficha";
+  const pcTab: PlayerTab = playerTab === "historico" || playerTab === "notas" ? playerTab : "ficha";
   const history = useMemo(
     () => mergeHistory(rolls, events, pointerSettings.pingHistory ? pingLog : []),
     [rolls, events, pingLog, pointerSettings.pingHistory],
