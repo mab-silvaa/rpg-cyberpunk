@@ -1,4 +1,5 @@
 import type { RollResult } from "./dice.js";
+import type { PingEvent } from "./pointers.js";
 
 /** Tipos de acontecimento do combate que entram no histórico da mesa, junto das rolagens. */
 export type CombatEventKind =
@@ -20,10 +21,28 @@ export interface CombatEvent {
   round: number | null;
   /** Só o mestre vê (NPC ou token oculto). */
   secret: boolean;
+  /**
+   * Quem causou (prancha 28): "gm" = ajuste do mestre; "user" = outro usuário (authorName);
+   * "self" = o próprio dono mexeu na ficha; "hidden" = o jogador não pode saber (ajuste do mestre
+   * visto por um jogador); null = evento antigo, sem autor guardado.
+   */
+  author: CombatAuthor | null;
+  /** Nome de quem causou, quando `author` é "user". */
+  authorName: string | null;
+  /** Origem em texto livre (ex.: nome da arma). Opcional. */
+  source: string | null;
   at: string;
 }
 
-export type CombatEventInput = Omit<CombatEvent, "id" | "at">;
+export type CombatAuthor = "gm" | "user" | "self" | "hidden";
+
+export type CombatEventInput = Omit<CombatEvent, "id" | "at" | "author" | "authorName" | "source"> &
+  Partial<Pick<CombatEvent, "author" | "authorName" | "source">>;
+
+/** O mesmo acontecimento como um jogador o recebe: o ajuste do mestre não diz que foi o mestre. */
+export function eventForPlayers(event: CombatEvent): CombatEvent {
+  return event.author === "gm" ? { ...event, author: "hidden", authorName: null } : event;
+}
 
 /** Quantos acontecimentos ficam à mão no histórico (os mais novos). */
 export const EVENT_HISTORY_LIMIT = 100;
@@ -31,7 +50,18 @@ export const EVENT_HISTORY_LIMIT = 100;
 /** Item do histórico unificado da mesa: rolagem ou acontecimento de combate. */
 export type HistoryItem =
   | { type: "roll"; key: string; at: string; roll: RollResult }
-  | { type: "event"; key: string; at: string; event: CombatEvent };
+  | { type: "event"; key: string; at: string; event: CombatEvent }
+  | { type: "ping"; key: string; at: string; ping: PingLogEntry };
+
+/** Ping guardado no histórico (prancha 28): repetidos do mesmo jogador e tipo em 10 s viram "×N". */
+export interface PingLogEntry extends PingEvent {
+  at: string;
+  /** Quantos pings iguais foram agrupados nesta linha. */
+  count: number;
+}
+
+/** Janela para agrupar pings repetidos numa linha só. */
+export const PING_GROUP_MS = 10_000;
 
 /** Texto em português de um acontecimento. */
 export function describeEvent(e: CombatEvent): string {

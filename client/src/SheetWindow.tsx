@@ -23,7 +23,7 @@ export function openSheetWindow(id: number): boolean {
   const win = window.open(
     sheetWindowUrl(id),
     `ficha-${id}`,
-    "popup=yes,width=1100,height=900,resizable=yes,scrollbars=yes",
+    "popup=yes,width=520,height=760,resizable=yes,scrollbars=yes",
   );
   win?.focus();
   return win !== null;

@@ -64,8 +64,9 @@ describe("upload de imagens", () => {
     expect(res.body.url).toMatch(/^\/uploads\/[0-9a-f-]+\.png$/);
   });
 
-  it("jogador não envia imagem", async () => {
-    expect((await upload(TINY_PNG, { cookie: rita })).status).toBe(403);
+  it("jogador envia imagem (foto do próprio token); sem sessão, não", async () => {
+    expect((await upload(TINY_PNG, { cookie: rita })).status).toBe(201);
+    expect((await upload(TINY_PNG, { cookie: "" })).status).toBe(401);
   });
 
   it("confere o conteúdo, não o nome nem o tipo informado", async () => {

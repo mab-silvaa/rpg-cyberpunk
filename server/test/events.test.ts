@@ -84,6 +84,28 @@ describe("histórico de combate", () => {
     expect((await open(gm)).snapshot.events.map((e) => e.actor)).toEqual(["Kira", "Guarda"]);
   });
 
+  it("guarda quem causou: o mestre aparece ao jogador como origem oculta", async () => {
+    const mine = (
+      await api<CharacterView>(server, "POST", "/api/characters", {
+        cookie: rita,
+        body: { data: { handle: "Kira", hpCurrent: 30 } },
+      })
+    ).body;
+    const player = await open(rita);
+    const master = await open(gm);
+    const seenByPlayer = collect(player.client);
+    const seenByMaster = collect(master.client);
+    const patch = (c: Client, hpCurrent: number) =>
+      new Promise((resolve) => c.emit("character:patch", mine.id, { hpCurrent }, resolve));
+    await patch(player.client, 25);
+    await patch(master.client, 20);
+    await settle();
+    expect(seenByMaster.map((e) => e.author)).toEqual(["self", "gm"]);
+    expect(seenByPlayer.map((e) => e.author)).toEqual(["self", "hidden"]);
+    expect((await open(rita)).snapshot.events.map((e) => e.author)).toEqual(["self", "hidden"]);
+    expect((await open(gm)).snapshot.events.map((e) => e.author)).toEqual(["self", "gm"]);
+  });
+
   it("início, vez e fim do combate; entrada oculta é secreta; marcar derrotado registra", async () => {
     await api(server, "POST", "/api/initiative/entries", {
       cookie: gm,

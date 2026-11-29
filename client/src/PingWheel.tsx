@@ -58,10 +58,12 @@ interface Props {
   /** Mostra "Enviado" por 150 ms antes de fechar. */
   sent: PingKind | null;
   block: WheelBlock;
+  /** O item escolhido veio do teclado: contorno de foco tracejado ciano por fora da fatia. */
+  keyboard?: boolean;
 }
 
 /** Roda de seleção do ping (prancha 20, seção 02). Não captura o mouse: o mapa decide pela direção. */
-export function PingWheel({ x, y, scale, color, selected, sent, block }: Props) {
+export function PingWheel({ x, y, scale, color, selected, sent, block, keyboard }: Props) {
   const disabled = block !== null;
   const picked = sent ?? selected;
   const centre = block
@@ -88,6 +90,15 @@ export function PingWheel({ x, y, scale, color, selected, sent, block }: Props) 
           const [ix, iy] = polar((OUTER + INNER) / 2 + (on ? 5 : 0), -90 + i * 72);
           return (
             <g key={kind}>
+              {on && keyboard && !sent && (
+                <path
+                  d={sectorPath(i, 16)}
+                  fill="none"
+                  stroke="#22E5FF"
+                  strokeWidth={2}
+                  strokeDasharray="5 4"
+                />
+              )}
               <path
                 d={sectorPath(i, on ? 10 : 0)}
                 fill={filled ? color : on ? "rgba(20,25,38,0.98)" : "rgba(20,25,38,0.94)"}

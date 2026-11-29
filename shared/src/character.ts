@@ -63,7 +63,20 @@ export interface CharacterData {
   eddies: number;
   lifepath: string;
   notes: string;
+  /**
+   * Máximos trocados à mão em "Editar máximos" (prancha 32). null = o valor do livro (HP de BODY
+   * e WILL, Humanity de EMP, Luck do STAT LUCK).
+   */
+  maxOverrides: MaxOverrides;
 }
+
+export interface MaxOverrides {
+  hp: number | null;
+  humanity: number | null;
+  luck: number | null;
+}
+
+type WithMax = Pick<CharacterData, "stats"> & { maxOverrides?: MaxOverrides };
 
 export interface CharacterView {
   id: number;
@@ -215,6 +228,7 @@ export function emptyCharacter(): CharacterData {
     eddies: 0,
     lifepath: "",
     notes: "",
+    maxOverrides: { hp: null, humanity: null, luck: null },
   };
   data.hpCurrent = maxHp(data);
   data.humanityCurrent = humanityMax(data);
@@ -234,6 +248,17 @@ export function sanitizeCharacter(raw: unknown): CharacterData {
     STAT_KEYS.map((k) => [k, clampInt(rawStats[k], 0, CHARACTER_LIMITS.stat, base.stats[k])]),
   ) as Record<StatKey, number>;
   const short = CHARACTER_LIMITS.textShort;
+  const rawMax = (
+    r.maxOverrides && typeof r.maxOverrides === "object" ? r.maxOverrides : {}
+  ) as Record<string, unknown>;
+  const override = (v: unknown, max: number): number | null =>
+    v === null || v === undefined ? null : clampInt(v, 0, max);
+  const maxOverrides: MaxOverrides = {
+    hp: override(rawMax.hp, CHARACTER_LIMITS.hp),
+    humanity: override(rawMax.humanity, 999),
+    luck: override(rawMax.luck, CHARACTER_LIMITS.stat),
+  };
+  const limits = { stats, maxOverrides };
   const data: CharacterData = {
     handle: clean(r.handle, 40).trim(),
     role: clean(r.role, 40).trim(),
@@ -249,9 +274,9 @@ export function sanitizeCharacter(raw: unknown): CharacterData {
       };
     }),
     // Sem valor (ficha nova), começa cheio; com valor, nunca passa do máximo.
-    hpCurrent: clampInt(r.hpCurrent, 0, maxHp({ stats }), maxHp({ stats })),
-    humanityCurrent: clampInt(r.humanityCurrent, 0, humanityMax({ stats }), humanityMax({ stats })),
-    luckCurrent: clampInt(r.luckCurrent, 0, stats.LUCK, stats.LUCK),
+    hpCurrent: clampInt(r.hpCurrent, 0, maxHp(limits), maxHp(limits)),
+    humanityCurrent: clampInt(r.humanityCurrent, 0, humanityMax(limits), humanityMax(limits)),
+    luckCurrent: clampInt(r.luckCurrent, 0, luckMax(limits), luckMax(limits)),
     headSp: clampInt(r.headSp, 0, 30),
     headSpMax: clampInt(r.headSpMax, 0, 30),
     bodySp: clampInt(r.bodySp, 0, 30),
@@ -279,23 +304,34 @@ export function sanitizeCharacter(raw: unknown): CharacterData {
     eddies: clampInt(r.eddies, 0, 99_999_999),
     lifepath: clean(r.lifepath, CHARACTER_LIMITS.textLong, true),
     notes: clean(r.notes, CHARACTER_LIMITS.textLong, true),
+    maxOverrides,
   };
   return data;
 }
 
-/** HP máximo: 10 + 5 × (média de BODY e WILL arredondada para cima). */
-export function maxHp(data: Pick<CharacterData, "stats">): number {
+/** HP máximo do livro: 10 + 5 × (média de BODY e WILL arredondada para cima). */
+export function bookMaxHp(data: Pick<CharacterData, "stats">): number {
   return 10 + 5 * Math.ceil((data.stats.BODY + data.stats.WILL) / 2);
 }
 
+/** HP máximo: o do livro, ou o que foi trocado em "Editar máximos". */
+export function maxHp(data: WithMax): number {
+  return data.maxOverrides?.hp ?? bookMaxHp(data);
+}
+
 /** Abaixo (ou igual) a este HP o personagem está gravemente ferido. */
-export function seriouslyWoundedAt(data: Pick<CharacterData, "stats">): number {
+export function seriouslyWoundedAt(data: WithMax): number {
   return Math.ceil(maxHp(data) / 2);
 }
 
-/** Humanity máxima: EMP × 10. */
-export function humanityMax(data: Pick<CharacterData, "stats">): number {
-  return data.stats.EMP * 10;
+/** Humanity máxima: EMP × 10 (ou o valor trocado à mão). */
+export function humanityMax(data: WithMax): number {
+  return data.maxOverrides?.humanity ?? data.stats.EMP * 10;
+}
+
+/** Luck máxima: o STAT LUCK (ou o valor trocado à mão). */
+export function luckMax(data: WithMax): number {
+  return data.maxOverrides?.luck ?? data.stats.LUCK;
 }
 
 /** O Death Save usa o valor de BODY. */
@@ -305,7 +341,7 @@ export function deathSave(data: Pick<CharacterData, "stats">): number {
 
 export type WoundState = "ok" | "serious" | "mortal";
 
-export function woundState(data: Pick<CharacterData, "stats" | "hpCurrent">): WoundState {
+export function woundState(data: WithMax & Pick<CharacterData, "hpCurrent">): WoundState {
   if (data.hpCurrent <= 0) return "mortal";
   return data.hpCurrent <= seriouslyWoundedAt(data) ? "serious" : "ok";
 }

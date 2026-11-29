@@ -1,5 +1,10 @@
 import type Database from "better-sqlite3";
-import { EVENT_HISTORY_LIMIT, type CombatEvent, type CombatEventInput } from "@vtt/shared";
+import {
+  EVENT_HISTORY_LIMIT,
+  eventForPlayers,
+  type CombatEvent,
+  type CombatEventInput,
+} from "@vtt/shared";
 
 interface Row {
   id: number;
@@ -11,11 +16,14 @@ interface Row {
   max_value: number | null;
   round: number | null;
   secret: number;
+  author: string | null;
+  author_name: string | null;
+  source: string | null;
   created_at: string;
 }
 
 const COLUMNS =
-  "id, kind, actor, user_id, from_value, to_value, max_value, round, secret, created_at";
+  "id, kind, actor, user_id, from_value, to_value, max_value, round, secret, author, author_name, source, created_at";
 
 const toEvent = (row: Row): CombatEvent => ({
   id: row.id,
@@ -27,6 +35,9 @@ const toEvent = (row: Row): CombatEvent => ({
   max: row.max_value,
   round: row.round,
   secret: row.secret === 1,
+  author: (row.author as CombatEvent["author"]) ?? null,
+  authorName: row.author_name,
+  source: row.source,
   at: row.created_at,
 });
 
@@ -37,8 +48,8 @@ export class CombatLog {
   add(input: CombatEventInput): CombatEvent {
     const row = this.db
       .prepare(
-        `INSERT INTO combat_events (kind, actor, user_id, from_value, to_value, max_value, round, secret)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}`,
+        `INSERT INTO combat_events (kind, actor, user_id, from_value, to_value, max_value, round, secret, author, author_name, source)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}`,
       )
       .get(
         input.kind,
@@ -49,11 +60,17 @@ export class CombatLog {
         input.max,
         input.round,
         input.secret ? 1 : 0,
+        input.author ?? null,
+        input.authorName ?? null,
+        input.source ?? null,
       ) as Row;
     return toEvent(row);
   }
 
-  /** Os últimos acontecimentos, do mais antigo para o mais novo. Secretos só se pedido. */
+  /**
+   * Os últimos acontecimentos, do mais antigo para o mais novo. Secretos e o autor "mestre" só
+   * para o mestre: o jogador vê o ajuste do mestre como "sofreu dano", sem dizer de quem.
+   */
   recent(includeSecret: boolean, limit = EVENT_HISTORY_LIMIT): CombatEvent[] {
     const rows = this.db
       .prepare(
@@ -61,6 +78,7 @@ export class CombatLog {
          ORDER BY id DESC LIMIT ?`,
       )
       .all(limit) as Row[];
-    return rows.reverse().map(toEvent);
+    const events = rows.reverse().map(toEvent);
+    return includeSecret ? events : events.map(eventForPlayers);
   }
 }

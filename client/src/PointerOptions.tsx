@@ -123,6 +123,11 @@ export function PointerOptionsDialog({
               checked={settings.pingSound}
               onChange={(v) => update({ pingSound: v })}
             />
+            <Switch
+              label="Mostrar pings no histórico"
+              checked={settings.pingHistory}
+              onChange={(v) => update({ pingHistory: v })}
+            />
             {!mobile && (
               <div className="switch-row">
                 <button

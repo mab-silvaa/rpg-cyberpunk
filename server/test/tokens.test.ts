@@ -212,6 +212,32 @@ describe("quem vê o quê", () => {
     expect(master.snapshot.tokens.map((t) => t.name)).toEqual(["Visível", "Oculto"]);
   });
 
+  it("nota do mestre só vai ao mestre; o dono troca a foto do próprio token", async () => {
+    const npc = (await createToken({ name: "Guarda", gmNote: "Foge se o chefe cair." })).body;
+    const own = (await createToken({ name: "Kira", ownerId: ritaId })).body;
+    expect(npc.gmNote).toBe("Foge se o chefe cair.");
+    const player = await open(rita);
+    expect(player.snapshot.tokens.every((t) => t.gmNote === "")).toBe(true);
+    const master = await open(gm);
+    expect(master.snapshot.tokens.find((t) => t.id === npc.id)?.gmNote).toBe(
+      "Foge se o chefe cair.",
+    );
+    expect((await createToken({ gmNote: "x".repeat(201) })).status).toBe(400);
+
+    const image = await api<ImageInfo>(server, "POST", "/api/images", {
+      cookie: rita,
+      form: uploadForm(pngHeader(10, 10)),
+    });
+    const photo = (id: number, cookie: string) =>
+      api<TokenView & ApiError>(server, "PATCH", `/api/tokens/${id}/photo`, {
+        cookie,
+        body: { imageId: image.body.id },
+      });
+    expect((await photo(own.id, rita)).body.imageUrl).toBe(image.body.url);
+    expect((await photo(npc.id, rita)).status).toBe(403);
+    expect((await photo(own.id, sam)).status).toBe(403);
+  });
+
   it("token novo chega ao vivo; oculto só ao mestre", async () => {
     const player = await open(rita);
     const master = await open(gm);

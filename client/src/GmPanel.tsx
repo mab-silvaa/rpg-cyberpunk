@@ -57,6 +57,9 @@ interface Props {
   onCopyLink: () => void;
   mutedPings: number[];
   onMutePings: (userId: number, muted: boolean) => void;
+  /** Ficha aberta sobre a mesa (também pelo "Ver ficha" do cartão do token). */
+  openSheetId: number | null;
+  onOpenSheet: (id: number | null) => void;
 }
 
 type GmTab = "cena" | "tokens" | "combate" | "notas" | "mesa" | "fichas" | "skills" | "historico";
@@ -79,7 +82,7 @@ export function GmPanel(props: Props) {
   const { self, tunnel } = props;
   const [tab, setTab] = useState<GmTab>("cena");
   const [backup, setBackup] = useState<BackupStatus>();
-  const [openSheetId, setOpenSheetId] = useState<number | null>(null);
+  const { openSheetId, onOpenSheet: setOpenSheetId } = props;
   const [sheetsError, setSheetsError] = useState<string>();
   const unseenRolls = useUnseen(props.history, tab === "historico");
   const openSheet = props.characters.find((c) => c.id === openSheetId);

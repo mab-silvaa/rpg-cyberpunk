@@ -21,6 +21,8 @@ import type {
 } from "@vtt/shared";
 import {
   CHARACTER_NAME_FALLBACK,
+  eventForPlayers,
+  sameSkillName,
   maxHp,
   NAME_MAX_LENGTH,
   NAME_MIN_LENGTH,
@@ -154,14 +156,18 @@ export function createApp(config: Config, db: Database.Database): AppContext {
   // Histórico de combate: grava e entrega em tempo real (secretos só ao mestre).
   const logEvent = (input: CombatEventInput): void => {
     const event = combatLog.add(input);
-    if (event.secret) io.to("gm").emit("log:event", event);
-    else io.emit("log:event", event);
+    io.to("gm").emit("log:event", event);
+    if (!event.secret) io.to("players").emit("log:event", eventForPlayers(event));
   };
-  const logHpChange = (before: CharacterView, after: CharacterView): void => {
+  /** Quem mexeu na ficha vira o autor: o mestre, o próprio dono, ou (no futuro) outro jogador. */
+  const logHpChange = (before: CharacterView, after: CharacterView, by?: User): void => {
     const from = before.data.hpCurrent;
     const to = after.data.hpCurrent;
     if (from === to) return;
+    const author = !by ? null : by.isGm ? "gm" : by.id === after.ownerId ? "self" : "user";
     logEvent({
+      author,
+      authorName: author === "user" ? by!.name : null,
       kind: "hp",
       actor: after.data.handle || CHARACTER_NAME_FALLBACK,
       userId: after.ownerId,
@@ -321,7 +327,14 @@ export function createApp(config: Config, db: Database.Database): AppContext {
       tokenHub.resync();
     },
   });
-  registerTokenRoutes({ app, tokens, hub: tokenHub, requireGm, onDefeatedChange: logDefeat });
+  registerTokenRoutes({
+    app,
+    tokens,
+    hub: tokenHub,
+    requireGm,
+    requireUser,
+    onDefeatedChange: logDefeat,
+  });
   registerCharacterRoutes({
     app,
     characters,
@@ -338,6 +351,9 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     requireUser,
     requireGm,
     onChanged: () => io.emit("skills:changed"),
+    usageOf: (skillName) =>
+      characters.list().filter((c) => c.data.skills.some((s) => sameSkillName(s.name, skillName)))
+        .length,
   });
   const broadcastInitiative = (): void => {
     io.to("gm").emit("initiative:set", initiative.view(true));

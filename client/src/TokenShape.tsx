@@ -45,6 +45,8 @@ interface Props {
   turn: boolean;
   selected: boolean;
   onSelect: () => void;
+  /** Clique ou toque (sem arrastar). Na pilha de tokens abre a lista de nomes (prancha 30). */
+  onPick?: () => void;
   onMove: (move: TokenMove) => void;
 }
 
@@ -64,6 +66,7 @@ export function TokenShape({
   turn,
   selected,
   onSelect,
+  onPick,
   onMove,
 }: Props) {
   const { image, failed } = useImageState(token.imageUrl);
@@ -127,8 +130,8 @@ export function TokenShape({
       draggable={canDrag}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
-      onClick={onSelect}
-      onTap={onSelect}
+      onClick={onPick ?? onSelect}
+      onTap={onPick ?? onSelect}
       onDragStart={onSelect}
       onDragMove={(e) => {
         const shift = (e.evt as MouseEvent).shiftKey === true;

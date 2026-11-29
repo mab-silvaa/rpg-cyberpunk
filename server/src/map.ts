@@ -63,7 +63,8 @@ export function registerMapRoutes(deps: MapDeps): {
     }),
   );
 
-  app.post("/api/images", requireGm, (req, res) => {
+  // Jogadores também enviam (foto do próprio token, prancha 30); envio que ninguém usa some em 24 h.
+  app.post("/api/images", requireUser, (req, res) => {
     upload(req, res, (error: unknown) => {
       if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
         return fail(res, 413, `Imagem grande demais. O máximo é ${config.maxUploadMb} MB`);

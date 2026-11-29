@@ -9,6 +9,15 @@ export interface SkillCatalogEntry {
   category: string;
   /** O que a skill faz. Texto do mestre, mostrado a quem escolhe. */
   description: string;
+  /** Skill do livro (as oficiais do jogo): dá para ver e duplicar, mas não editar nem excluir. */
+  book: boolean;
+  /**
+   * Removida pelo mestre (prancha 29): some do seletor, mas fica nas fichas que já a tinham,
+   * apagada e com o selo "Removida", até o mestre restaurar ou excluir de vez.
+   */
+  removed: boolean;
+  /** Só para o mestre: quantas fichas usam a skill. */
+  usedBy?: number;
   updatedAt: string;
 }
 

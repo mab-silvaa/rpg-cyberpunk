@@ -43,6 +43,8 @@ export interface PointerSettings {
   showMyCursor: boolean;
   seePings: boolean;
   pingSound: boolean;
+  /** Cada ping vira uma linha no histórico (prancha 28). */
+  pingHistory: boolean;
   /** `KeyboardEvent.code` da tecla que abre a roda. */
   pingKey: string;
 }
@@ -52,6 +54,7 @@ const DEFAULTS: PointerSettings = {
   showMyCursor: true,
   seePings: true,
   pingSound: true,
+  pingHistory: true,
   pingKey: "KeyZ",
 };
 const STORAGE_KEY = "salandra:pointer-settings";
@@ -67,6 +70,7 @@ function load(): PointerSettings {
       showMyCursor: raw.showMyCursor ?? DEFAULTS.showMyCursor,
       seePings: raw.seePings ?? DEFAULTS.seePings,
       pingSound: raw.pingSound ?? DEFAULTS.pingSound,
+      pingHistory: raw.pingHistory ?? DEFAULTS.pingHistory,
       pingKey: typeof raw.pingKey === "string" && raw.pingKey ? raw.pingKey : DEFAULTS.pingKey,
     };
   } catch {

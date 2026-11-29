@@ -97,6 +97,10 @@ export const api = {
   updateToken: (id: number, input: TokenInput) =>
     request<TokenView>("PATCH", `/api/tokens/${id}`, input),
   deleteToken: (id: number) => request<void>("DELETE", `/api/tokens/${id}`),
+  duplicateToken: (id: number) => request<TokenView>("POST", `/api/tokens/${id}/duplicate`),
+  /** "Mudar foto": o dono troca a foto do próprio token (o mestre, de qualquer um). */
+  setTokenPhoto: (id: number, imageId: number | null) =>
+    request<TokenView>("PATCH", `/api/tokens/${id}/photo`, { imageId }),
   fogEnabled: (sceneId: number, enabled: boolean) =>
     request<FogState>("PATCH", `/api/scenes/${sceneId}/fog`, { enabled }),
   addFogShape: (sceneId: number, shape: FogShapeInput) =>
@@ -121,7 +125,11 @@ export const api = {
     request<SkillCatalogEntry>("POST", "/api/skills", input),
   updateSkill: (id: number, input: SkillCatalogInput) =>
     request<SkillCatalogEntry>("PATCH", `/api/skills/${id}`, input),
+  /** Tira do seletor; a skill fica nas fichas como "Removida". */
   deleteSkill: (id: number) => request<void>("DELETE", `/api/skills/${id}`),
+  purgeSkill: (id: number) => request<void>("DELETE", `/api/skills/${id}?purge=1`),
+  restoreSkill: (id: number) => request<SkillCatalogEntry>("POST", `/api/skills/${id}/restore`),
+  duplicateSkill: (id: number) => request<SkillCatalogEntry>("POST", `/api/skills/${id}/duplicate`),
   importSkills: (skills: unknown, mode: SkillImportMode) =>
     request<SkillImportResult>("POST", "/api/skills/import", { skills, mode }),
   importDefaultSkills: () => request<SkillImportResult>("POST", "/api/skills/import-defaults"),
@@ -133,7 +141,8 @@ export const api = {
     request<InitiativeView>("DELETE", `/api/initiative/entries/${id}`),
   initiativeFromTokens: (tokenIds: number[]) =>
     request<InitiativeView>("POST", "/api/initiative/from-tokens", { tokenIds }),
-  rollInitiative: () => request<InitiativeView>("POST", "/api/initiative/roll", {}),
+  rollInitiative: (entryIds?: number[]) =>
+    request<InitiativeView>("POST", "/api/initiative/roll", entryIds ? { entryIds } : {}),
   startInitiative: () => request<InitiativeView>("POST", "/api/initiative/start"),
   nextInitiative: () => request<InitiativeView>("POST", "/api/initiative/next"),
   endInitiative: () => request<InitiativeView>("POST", "/api/initiative/end"),
