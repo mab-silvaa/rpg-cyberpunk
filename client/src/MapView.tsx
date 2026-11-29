@@ -708,11 +708,16 @@ export function MapView({
     setSelfGhost(null);
     if (showCursor) pointers.onCursorHide();
   };
-  // Botão Ping da barra: o próximo clique abre a roda; soltar o botão do mouse envia.
+  // Alt + clique no mapa, ou o botão Ping da barra seguido de um clique: abre a roda no ponto;
+  // soltar o botão do mouse envia. Roda na fase de captura para o Konva não começar a arrastar
+  // o mapa ou o token embaixo.
   const onWrapPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!pingArmed || e.pointerType === "touch" || e.button !== 0) return;
+    if (e.pointerType === "touch" || e.button !== 0) return;
+    if (!pingArmed && !(e.altKey && pointerOn && !viewOnly)) return;
+    if (wheelRef.current) return;
     const at = local(e.clientX, e.clientY);
     e.preventDefault();
+    e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
     openWheel("button", at.x, at.y);
   };
@@ -1081,7 +1086,7 @@ export function MapView({
             {pointerOn && (
               <ToolButton
                 icon="pin"
-                label="Ping (segure a tecla de ping)"
+                label="Ping (Alt + clique no mapa, ou segure a tecla de ping)"
                 pressed={pingArmed}
                 onClick={() => setPingArmed((on) => !on)}
               />

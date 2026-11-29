@@ -146,7 +146,8 @@ export function PointerOptionsDialog({
                 <ErrorText>{keyError}</ErrorText>
                 <p className="details">
                   Segure a tecla com o mouse sobre o mapa, mova na direção do item e solte. Também
-                  dá para usar o botão Ping da barra do mapa.
+                  dá para segurar Alt e clicar no mapa (solte o mouse sobre o item) ou usar o botão
+                  Ping da barra do mapa.
                 </p>
               </div>
             )}

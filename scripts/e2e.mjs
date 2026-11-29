@@ -236,6 +236,18 @@ try {
   await gm.locator(".ping .ptag").filter({ hasText: "Atenção" }).waitFor();
   await player.locator(".ping .ptag").filter({ hasText: "Atenção" }).waitFor();
   if (shots) await gm.screenshot({ path: path.join(shots, "e2e-ping-mestre.png") });
+  // Alt + clique no mapa abre a roda sem o botão; ir para a direita escolhe "Ir para cá".
+  const gmBox = await gm.locator(".map").boundingBox();
+  const gx = gmBox.x + gmBox.width / 2;
+  const gy = gmBox.y + gmBox.height / 2;
+  await gm.mouse.move(gx, gy);
+  await gm.keyboard.down("Alt");
+  await gm.mouse.down();
+  await gm.getByRole("group", { name: "Escolher o tipo de ping" }).waitFor();
+  await gm.mouse.move(gx + 90, gy - 25);
+  await gm.mouse.up();
+  await gm.keyboard.up("Alt");
+  await player.locator(".ping .ptag").filter({ hasText: "Ir para cá" }).waitFor();
 
   log("Jogador rola 2d6+3 pela tela e o mestre vê o resultado");
   await gm.getByRole("tab", { name: "Histórico" }).click();
