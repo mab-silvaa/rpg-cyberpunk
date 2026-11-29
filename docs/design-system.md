@@ -5,6 +5,104 @@ https://claude.ai/artifact/5Vqt3uRxN7CXzJEvQAWbbe
 
 **Regra:** não inventar estilos, componentes nem variações fora dele. Se faltar uma peça, um estado ou uma tela, pedir ao Claude Design e só depois implementar.
 
+## Pendências para o Design
+
+**Para o Claude Design: leia esta seção primeiro.** É a lista única do que ainda falta desenhar, confirmar ou aprovar. Cada item diz o que é, onde aparece no app, o que desenhar (estados e tamanhos) e o que o app faz hoje (o que já foi montado com peças existentes só para não travar o jogo; tudo isso pode mudar para o que você desenhar).
+
+Como usar a lista:
+
+- Quando uma peça for entregue e **validada no app**, a caixa vira `[x]` e o item é apagado desta seção numa próxima edição (o que foi aplicado passa para a seção "Peças entregues" correspondente).
+- Quem está implementando: não invente a peça enquanto o item estiver aqui; use o que está descrito em "Hoje" e avise o Matheus.
+- Tamanhos de janela de referência: **920** (ficha sobre a mesa no PC), **520** (janela solta 520 × 760 e limite do modo tela cheia) e **390** (celular).
+
+### Ficha
+
+- [ ] **a. Bloco Vitais preenchendo a linha nos 3 tamanhos (920, 520, 390)**
+  - O quê: a prancha 32 deixa o bloco de vitais com cartões do tamanho do conteúdo (sobra vão à direita); o Matheus achou estranho e quer a linha cheia. Falta o Design desenhar e aprovar a variante.
+  - Onde: aba Ficha, bloco "Vitais" (`CharacterSheet.tsx`).
+  - Desenhar: os três tamanhos (920, 520, 390): HP (número grande, estado, barra, −5 −1 +1 +5), Humanity com EMP atual, SP de cabeça e de corpo, Luck e Death Save lado a lado na segunda linha; como quebra de linha quando a largura diminui; HP em zero e "Gravemente ferido"; "Editar máximos" aberto (grade de 3 colunas, 2 no celular).
+  - Hoje: os cartões crescem para preencher a linha; Luck e Death Save repartem a segunda linha; no celular o HP põe o número à esquerda e só − e + à direita.
+- [ ] **b. Barra de cima, título e abas fixos, só o conteúdo rola; faixa "Fichas › Nome"**
+  - O quê: nas pranchas 21 e 31 a barra, o título e as abas ficam parados e só o conteúdo da ficha rola. No lugar da faixa "SALANDRA · Ficha de personagem · Salvo" entra o caminho "Fichas › Nome do personagem".
+  - Onde: ficha sobre a mesa (janela de 920), ficha em tela cheia (< 520) e janela solta (`CharacterSheet.tsx`, `SheetWindow.tsx`).
+  - Desenhar: a faixa de caminho (nome longo cortado, onde fica o estado "Salvo / Salvando / Erro", ação de voltar), o que fica fixo em cada tamanho (inclusive a faixa de HP, SP e Humanity nas abas de itens) e o estado "Gravemente ferido" no cabeçalho, que hoje só aparece no cartão de HP.
+  - Hoje: tudo rola junto, com a faixa "SALANDRA · Ficha de personagem · Salvo".
+- [ ] **c. Busca e filtro "Todas / Com nível" nas skills da ficha**
+  - O quê: campo de busca e filtro em grupo (como o `SegmentedFilter` do histórico) acima da lista de skills da própria ficha.
+  - Onde: aba Ficha, bloco Skills (`CharacterSheet.tsx`, linhas de 52 px).
+  - Desenhar: busca sem acento, filtro "Todas / Com nível", estado sem resultado ("nenhuma skill encontrada", limpar busca), contador no cabeçalho do bloco, nos 3 tamanhos; como convive com o seletor do catálogo que acrescenta skills.
+  - Hoje: não existe; o seletor do catálogo (prancha 26) só serve para acrescentar.
+- [ ] **d. Role e Rank: menu ou texto livre**
+  - O quê: no design Role e Rank são botões de menu. Aqui o Role é livre (cada jogador escreve o seu) e o Rank é um número.
+  - Onde: aba Ficha, linha logo abaixo do nome.
+  - Desenhar: decidir se Role vira menu com a lista do livro e a opção "Outro" (texto livre) ou continua campo de texto com sugestões; o Rank como menu de 0 a 10 ou como número com − e +; estados fechado, aberto, desativado (ficha só de leitura), nos 3 tamanhos.
+  - Hoje: `TextField` de texto (até 40 letras) para o Role e `TextField` numérico (0 a 10) para o Rank.
+
+### Mesa do mestre
+
+- [ ] **e. Interruptor "Jogadores movem tokens"**
+  - O quê: liga e desliga se os jogadores podem arrastar o próprio token (para travar a mesa no meio de uma cena ou de um combate).
+  - Onde: do mestre (barra de cima ou aba Cena); o jogador precisa de um aviso quando está desligado.
+  - Desenhar: o interruptor (ligado, desligado, salvando, erro), o selo para o mestre lembrar que está desligado, o que o jogador vê ao tentar arrastar (cadeado, aviso rápido ou faixa) e o token no mapa (cursor, estado travado), no PC e no celular.
+  - Hoje: não existe; cada jogador sempre move só o próprio token (o servidor confere o dono em `tokens.ts`) e o mestre move todos.
+- [ ] **f. Detalhes da nota do mestre e do autor do dano**
+  - Nota do mestre no token de NPC: hoje é uma caixa de texto no cartão do token (até 200 letras, Ctrl+Enter salva, só o mestre vê, nunca chega ao jogador). Falta: estado "sem nota" e "com nota" (indicador no cartão e na lista de tokens), contador de letras, erro ao salvar, nota longa (rolagem ou corte) e onde ela aparece para o mestre no celular.
+  - Autor do dano no histórico: hoje é só texto ("Mestre ajustou o HP de X / Ajuste direto, sem rolagem", "Origem oculta", "X se feriu", "{nome} causou dano a X"). Falta: arma e dados do ataque (`source`, hoje vazio), quando a rolagem de ataque aplicar dano; selo "Desfeito pelo mestre" (hoje não existe desfazer); como o mestre distingue "Origem oculta" dos outros casos.
+  - Onde: cartão do token (`TokenCard.tsx`) e cartão de dano do histórico (`EventCard`).
+- [ ] **g. Peças do pacote de ajustes do mestre (pedem peça própria)** (detalhes do que o app faz hoje estão em "Pacote de ajustes do mestre", abaixo)
+  - **Botão "Salvar":** lugar e ícone na barra de cima do mestre (hoje usa o ícone de caixa); estados repouso, salvando, salvo (aviso com o nome do arquivo) e erro; relação com o aviso de "faz mais de 7 dias sem backup".
+  - **"Ver como jogador":** como o mapa deve parecer (faixa, moldura, selo "Visão do jogador" e botão "Visão do mestre"), no PC e no celular. Hoje: selo e botão simples, só no navegador do mestre.
+  - **"Esconder mapa":** desenho do botão e do selo "Mapa escondido" para o mestre, e **a tela do jogador com aviso próprio** ("o mestre está preparando o mapa"; hoje reaproveita "Nenhuma cena ativa"), no PC e no celular.
+  - **Formas de token:** círculo (jogador), hexágono (NPC), quadrado, losango e triângulo. Falta desenhar e aprovar as formas, o seletor com ícones no formulário do token e como ficam, em **cada forma**, o anel hostil (hoje é sempre redondo), a foto, as iniciais, o selo de derrotado, o anel de seleção, a etiqueta, a pilha de tokens e a foto de 96 px do cartão (hoje só vira hexágono para o hexágono).
+  - **Paleta de cores do token:** além das cores originais, entraram vermelho, magenta, menta e cinza (tiradas dos tokens `danger`, `gm`, `ok` e texto suave). Falta o Design aprovar a paleta completa e dizer quais combinam com o anel hostil e com o selo do mestre.
+  - **Menu lateral minimizável:** alça na borda do menu (hoje um botão de seta no fim da barra de cima, ícone `chevl` novo) e a versão recolhida em **trilho de ícones**. Ver também o item **k**, que muda esta região.
+### Notas e fog
+
+- [ ] **h. Modal central de notas com blur no fundo e barra de ferramentas de texto**
+  - O quê: a nota (do mestre e do jogador) passa a ser editada num modal grande no centro da tela, com o fundo desfocado, e o texto ganha uma barra de ferramentas (negrito, itálico, título, lista com marcadores, lista numerada, citação, linha divisória, link; o Design decide o conjunto final).
+  - Onde: aba Notas do mestre e do jogador (`NotesPanel.tsx`).
+  - Desenhar: o modal (tamanho no PC, tela cheia no celular, fechar por ✕, Esc e clique no fundo, o que fazer se há texto não salvo), a barra de ferramentas (estados ativo, desativado, foco, atalhos), os estados salva / salvando / erro, a nota vazia, a lista de notas, o seletor **"Compartilhada com o mestre" ou "Privada"** do jogador (selo, cadeado, aviso de que o mestre nunca vê as privadas) e o selo na lista de notas.
+  - Hoje: lista de notas e um editor de texto simples dentro do painel, com título, "Ver formatado" (markdown), salvamento automático depois de 0,8 s. A thread de notas dos jogadores está montando uma versão provisória do modal com as peças existentes; vale conferir e substituir.
+- [ ] **i. Fog com blur alto nas bordas**
+  - O quê: as bordas da névoa ficam bem suavizadas (blur forte) em vez de corte seco.
+  - Onde: camada de fog do mapa (`FogLayer.tsx`), vista do jogador, vista do mestre (névoa a 55 %) e a prévia "Ver como jogador".
+  - Desenhar: o raio do blur (em px ou em quadrados da grade, e se acompanha o zoom), como a borda fica em revelar e cobrir com pincel e com retângulo, cena escura e clara, o contraste mínimo para o mestre enxergar o limite real, se o mestre ajusta o blur (ver item **j**, popover da ferramenta) e a miniatura de cena.
+  - Hoje: a névoa tem borda dura (opacidade 1 sem desfoque); a thread de notas e ajustes está acrescentando um blur provisório, para ser substituído pelo valor do Design.
+
+### Ferramentas e menus do mapa
+
+- [ ] **j. Popover de configurações de uma ferramenta + slider do pincel**
+  - O quê: clicar numa ferramenta do mapa que já está selecionada abre um popover com as configurações dela. O tamanho do pincel vira um slider e substitui a caixa de número.
+  - Onde: barra de ferramentas do mapa do mestre (`MapView.tsx`): pincel revelar, pincel cobrir, retângulos, régua e ping.
+  - Desenhar: o popover (ponta, posição acima ou abaixo da barra, fechar por Esc, clique fora ou novo clique), o slider (de 4 a 2000 px no código; o que mostrar: valor numérico editável, prévia do tamanho sobre o mapa, atalhos de tamanho em casas da grade), o que cada ferramenta tem dentro (ex.: blur das bordas da fog, ver item **i**), e o aspecto no celular se o mestre usar.
+  - Hoje: uma caixa de número ("Tamanho do pincel (px)") ao lado dos botões de fog; a ferramenta selecionada não faz nada ao ser clicada de novo.
+- [ ] **k. Barra esquerda com todos os ícones dos menus, popups arrastáveis e popout**
+  - O quê: os menus que hoje ficam no painel da direita (mestre: Cena, Tokens, Combate, Notas, Mesa, Fichas, Skills, Histórico; jogador: Ficha, Histórico e, no celular, Mesa) passam a ser ícones numa barra à esquerda, junto das ferramentas do mapa. Cada ícone abre o menu num popup que o usuário arrasta, e que pode sair para uma janela do navegador como a ficha já faz (`SheetWindow.tsx`).
+  - Onde: toda a mesa no PC (mestre e jogador).
+  - Desenhar: a barra esquerda completa (ordem, grupos, divisórias, contadores e bolinhas de novidade que hoje ficam nas abas, selo "mapa escondido"), o chrome do popup (barra de título arrastável, fechar, minimizar, ícone de janela externa, tamanho mínimo e máximo, foco e ordem quando há vários abertos, encaixe nas bordas, o que acontece quando a tela diminui), o estado "em janela solta" (o ícone marcado), e o mapa ocupando a largura inteira. Define também o destino do item **g** (menu lateral minimizável) e do botão "Salvar" e dos selos que hoje ficam na barra de cima. Celular: provavelmente continua como está; confirmar.
+  - Hoje: painel fixo à direita com abas só de ícones (`GmPanel.tsx`, `PlayerPanel.tsx`), minimizável; só a ficha abre sobre a mesa e em janela solta.
+
+### Jogadores
+
+- [ ] **l. Tela do mestre para vincular uma ficha a um usuário online**
+  - O quê: o mestre liga uma ficha a um usuário que está logado, e a ligação persiste (quem volta mantém a ficha). Decidido: o vínculo é sempre controlado pelo mestre.
+  - Onde: nova tela ou aba do mestre (junto de Fichas e Mesa), possivelmente aberta a partir do item "Fichas" da barra esquerda (item **k**).
+  - Desenhar: duas listas lado a lado (no celular, uma de cada vez): fichas (NPC, sem dono, vinculada) e usuários (online, offline, com ficha, sem ficha); ações vincular e desvincular (confirmação ao trocar a ficha de um jogador que já tem uma); arrastar ou escolher; estados vazios (nenhum usuário online, nenhuma ficha livre), erro, e o que o jogador vê ao ser vinculado ou desvinculado (aviso rápido e abrir a ficha).
+  - Hoje: um campo de seleção "Dono de {ficha}" em `CharactersPanel.tsx` (lista todos os jogadores, sem mostrar quem está online) e o selo com o nome do dono em cada ficha.
+
+### Itens menores já registrados (podem ficar para depois)
+
+- [ ] Controles de zoom do mapa à esquerda para canhotos (sugestão do design, não implementada).
+- [ ] Onde aparece o cartão do token do mestre no celular, se o mestre também for usar o celular.
+- [ ] Gesto de arrastar o cartão do token para baixo para fechar (celular).
+- [ ] Botão "Reviver" na iniciativa do mestre (hoje só na lista de tokens e no menu do token).
+- [ ] Campo para notas de implantes e itens (hoje ficam na ficha sem campo; a prancha 18 só cobre armas).
+- [ ] Resumo de importação de skills com conflitos e gestão do catálogo em tela cheia no celular (prancha 26).
+- [ ] Ficha como "página do Notion" (título grande), estados de carregando e erro ao abrir a ficha e lembrança da aba aberta (prancha 21).
+- [ ] Menu "Mais" do token: erro no pé do menu, troca de lado quando falta espaço e "Iniciativa já rolada" para o dono.
+- [ ] Death Save sem botões (o valor sai do BODY): confirmar que é isso mesmo.
+- [ ] Regra do HP em número no cartão do token: o design diz só dono e mestre; o app mostra o HP de personagem de jogador para todos (decisão do Matheus). Confirmar com ele antes de desenhar.
+
 ## Onde está cada parte
 
 - `client/src/styles.css`: tokens (cores, fontes, espaço) e as classes de cada componente.
