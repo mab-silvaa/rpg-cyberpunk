@@ -814,17 +814,30 @@ export function MapView({
   }
 
   // Grade: rgba(255,255,255,.07), e a cada 5 quadrados .16.
+  // Quando a imagem não é múltipla do quadrado, a última coluna (ou linha) fica menor
+  // e não teria a linha da borda; a linha fina fecha a grade na borda direita e na de baixo.
   const gridLines = (ctx: Konva.Context, shape: Konva.Shape, major: boolean) => {
+    const step = scene.gridPx;
     ctx.beginPath();
-    for (let i = 0, x = 0; x <= map.width; i++, x += scene.gridPx) {
+    for (let i = 0, x = 0; x <= map.width; i++, x += step) {
       if ((i % 5 === 0) !== major) continue;
       ctx.moveTo(x, 0);
       ctx.lineTo(x, map.height);
     }
-    for (let j = 0, y = 0; y <= map.height; j++, y += scene.gridPx) {
+    for (let j = 0, y = 0; y <= map.height; j++, y += step) {
       if ((j % 5 === 0) !== major) continue;
       ctx.moveTo(0, y);
       ctx.lineTo(map.width, y);
+    }
+    if (!major) {
+      if (map.width % step !== 0) {
+        ctx.moveTo(map.width, 0);
+        ctx.lineTo(map.width, map.height);
+      }
+      if (map.height % step !== 0) {
+        ctx.moveTo(0, map.height);
+        ctx.lineTo(map.width, map.height);
+      }
     }
     ctx.fillStrokeShape(shape);
   };
