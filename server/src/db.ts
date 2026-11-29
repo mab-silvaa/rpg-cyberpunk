@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 
-const defaultMigrationsDir = path.resolve(
+export const defaultMigrationsDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
   "migrations",
@@ -17,6 +17,8 @@ export function openDatabase(
   fs.mkdirSync(dataDir, { recursive: true });
   const db = new Database(path.join(dataDir, "vtt.db"));
   db.pragma("journal_mode = WAL");
+  // FULL: cada gravação é confirmada em disco, para a queda de energia não perder o último passo.
+  db.pragma("synchronous = FULL");
   db.pragma("foreign_keys = ON");
   runMigrations(db, migrationsDir);
   return db;

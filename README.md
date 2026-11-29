@@ -102,9 +102,23 @@ Roteiro para testar com os amigos: [docs/teste-manual.md](docs/teste-manual.md).
 
 ## Backup e restauração
 
-Faça `npm run backup` antes de cada sessão importante e guarde uma cópia fora do computador. O painel do mestre avisa quando passa de 7 dias sem backup. Com Docker, rode no terminal da pasta do projeto: `docker compose exec app node server/dist/cli/backup.js` (o zip aparece em `backups/`).
+### Autosave (queda de energia)
 
-Para restaurar: pare o app (`docker compose down`), rode `npm run restore -- backups/ARQUIVO.zip --force` e suba de novo. Os dados anteriores nunca são apagados: ficam em `data.before-restore-DATA/`.
+Com o app rodando, ele salva sozinho um backup completo (banco + imagens) a cada 10 minutos em `backups/auto/`, mas só quando algo mudou. Ao desligar normalmente, faz um último autosave. Mantém os 24 mais recentes e apaga os mais antigos; backups manuais nunca são apagados. O banco grava cada alteração em disco na hora (`synchronous = FULL`), então uma queda de energia perde no máximo a ação em andamento.
+
+Ao subir depois de uma queda, o app confere o banco. Se estiver íntegro, segue normal. Se estiver danificado, ele guarda o arquivo ruim em `data/corrupted-DATA/` e restaura sozinho o backup mais novo que funcionar (autosave ou manual), avisando no log (`docker compose logs app`). Se não houver nenhum backup utilizável, o app não sobe e não altera nada, para você nunca começar com uma mesa vazia sem perceber.
+
+Ajustes no `.env` (opcionais): `AUTOSAVE_INTERVAL_MIN` (padrão 10; `0` desativa) e `AUTOSAVE_KEEP` (padrão 24).
+
+O autosave fica no mesmo disco do app: antes de sessões importantes, faça também o backup manual e guarde uma cópia fora do computador.
+
+### Backup manual
+
+Faça `npm run backup` antes de cada sessão importante e guarde uma cópia fora do computador. O painel do mestre avisa quando passa de 7 dias sem backup manual. Com Docker, rode no terminal da pasta do projeto: `docker compose exec app node server/dist/cli/backup.js` (o zip aparece em `backups/`).
+
+### Restaurar à mão
+
+Pare o app (`docker compose down`), rode `npm run restore -- backups/ARQUIVO.zip --force` (um autosave serve também: `backups/auto/salandra-auto-DATA.zip`) e suba de novo. Os dados anteriores nunca são apagados: ficam em `data.before-restore-DATA/`.
 
 ## Dados da campanha
 
