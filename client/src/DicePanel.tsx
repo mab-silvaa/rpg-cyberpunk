@@ -237,7 +237,9 @@ export function LastRoll({
       clearTimeout(reveal);
       clearTimeout(land);
     };
-  }, [phase === "rolling"]); // eslint-disable-line react-hooks/exhaustive-deps
+    // O relógio reinicia só com rolagem nova: depender da fase cancelava o "land" na revelação e
+    // o dado ficava na barra para sempre, deixando a coluna da direita alta.
+  }, [seenId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!roll) {
     return (
       <div className="dice-last">
@@ -258,18 +260,20 @@ export function LastRoll({
       <div className="details t-mono">
         {roll.userName} · {roll.expression}
       </div>
-      {phase !== "done" && <RollDie roll={roll} phase={phase} tone={tone} />}
-      {hidden ? (
-        <div className="total-big total muted">= …</div>
-      ) : (
-        <>
+      <div className="dice-last-result">
+        {phase !== "done" && <RollDie roll={roll} phase={phase} tone={tone} />}
+        {hidden ? (
+          <div className="total-big total muted">= …</div>
+        ) : (
           <div className={`total-big total ${tone}`}>= {roll.total}</div>
-          <div className="roll-parts">
-            {roll.terms.map((t, i) => (
-              <TermDetail key={i} term={t} />
-            ))}
-          </div>
-        </>
+        )}
+      </div>
+      {!hidden && (
+        <div className="roll-parts">
+          {roll.terms.map((t, i) => (
+            <TermDetail key={i} term={t} />
+          ))}
+        </div>
       )}
     </div>
   );

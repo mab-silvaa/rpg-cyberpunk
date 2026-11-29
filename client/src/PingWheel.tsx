@@ -6,7 +6,6 @@ const SIZE = 320;
 const MID = SIZE / 2;
 const OUTER = 148;
 const INNER = 56;
-const GAP_DEG = 2.4;
 export const WHEEL_PC = 1;
 /** No celular a roda tem 260 px (prancha 20, seção 09). */
 export const WHEEL_TOUCH = 260 / SIZE;
@@ -22,8 +21,9 @@ const polar = (r: number, deg: number) => {
 
 function sectorPath(index: number, grow: number): string {
   const centre = -90 + index * 72;
-  const a0 = centre - 36 + GAP_DEG;
-  const a1 = centre + 36 - GAP_DEG;
+  // Fatias encostadas: só o contorno de 1 px separa uma da outra.
+  const a0 = centre - 36;
+  const a1 = centre + 36;
   const [ox0, oy0] = polar(OUTER + grow, a0);
   const [ox1, oy1] = polar(OUTER + grow, a1);
   const [ix1, iy1] = polar(INNER, a1);

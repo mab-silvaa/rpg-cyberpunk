@@ -85,3 +85,9 @@ Aplicadas no código num PR só:
 5. **Estados que dependem do socket:** os estados de carregando do cartão e da lista de skills seguem o padrão "salvando" que já existia.
 6. **Interruptor "Jogadores movem tokens":** não existe peça de design para ele, então não entrou. Hoje cada jogador já move o próprio token.
 7. **Pranchas 1 a 27:** o arquivo do design não guarda versões antigas, então não deu para comparar uma a uma se mudaram depois de aplicadas; a revisão foi por amostragem (a única diferença achada foi o foco do teclado na roda de ping, aplicado acima).
+
+## Ajustes pedidos pelo Matheus depois das pranchas (sem prancha nova)
+
+1. **Roda de ping:** as cinco fatias ficam encostadas, separadas só pelo contorno de 1 px (a prancha 20 tinha um vão entre elas).
+2. **Atalho da roda:** além da tecla de ping e do botão Ping da barra, segurar **Alt e clicar no mapa** abre a roda no ponto do clique; soltar o mouse sobre o item envia, soltar no centro cancela. É o mesmo fluxo do botão, sem peça visual nova.
+3. **Barra de dados:** até 720 px de largura (era 560), dados rápidos esticam para ocupar a linha, "Última rolagem" com 260 px e o dado da animação ao lado do total, na mesma linha. O dado some ao fim da animação de 1,2 s, como no cartão do histórico (antes ficava preso na barra e esticava a coluna da direita).

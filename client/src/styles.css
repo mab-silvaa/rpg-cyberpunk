@@ -1180,7 +1180,7 @@ code {
   right: 200px;
   bottom: 12px;
   margin: 0 auto;
-  width: min(560px, calc(100% - 276px));
+  width: min(720px, calc(100% - 276px));
 }
 .dice-bar .float-in {
   background: rgba(13, 16, 25, 0.94);
@@ -1204,7 +1204,6 @@ code {
 .die {
   flex: 1 1 0;
   min-width: 0;
-  max-width: 52px;
   height: 44px;
   border: 1px solid var(--line-control);
   border-radius: 2px;
@@ -1219,7 +1218,7 @@ code {
 }
 .dice-last {
   flex: none;
-  width: 210px;
+  width: 260px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1229,6 +1228,16 @@ code {
 .dice-last .total-big {
   font: 600 40px/40px var(--font-mono);
   text-align: right;
+}
+/* Dado e total na mesma linha: a animação não estica a barra para cima. */
+.dice-last-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dice-last-result .total-big {
+  margin-left: auto;
 }
 
 /* ---------- Rolagens ---------- */
