@@ -1,12 +1,14 @@
 import { useRef, useState } from "react";
 import type Konva from "konva";
-import { Circle, Group, Image as KonvaImage, Line, Rect, RegularPolygon, Text } from "react-konva";
+import { Circle, Group, Image as KonvaImage, Line, Rect, Text } from "react-konva";
 import {
   initials,
   snapToGrid,
   tokenLabel,
+  tokenShapeOf,
   TOKEN_MOVE_PER_SECOND,
   type TokenMove,
+  type TokenShapeKind,
   type TokenView,
 } from "@vtt/shared";
 import { useImageState } from "./useImage";
@@ -47,6 +49,8 @@ interface Props {
   onSelect: () => void;
   /** Clique ou toque (sem arrastar). Na pilha de tokens abre a lista de nomes (prancha 30). */
   onPick?: () => void;
+  /** Duplo clique: abre o cartão do token (só no PC). */
+  onOpen?: () => void;
   onMove: (move: TokenMove) => void;
 }
 
@@ -56,7 +60,25 @@ const hexPoints = (r: number): number[] =>
     return [r * Math.cos(a), r * Math.sin(a)];
   }).flat();
 
-/** Jogador = círculo, NPC (sem dono) = hexágono; oculto = traço magenta. */
+/** Pontos de cada forma com cantos, no mesmo raio do círculo (área parecida). O círculo não tem pontos. */
+function shapePoints(shape: TokenShapeKind, r: number): number[] | null {
+  switch (shape) {
+    case "hexagon":
+      return hexPoints(r);
+    case "square": {
+      const s = r * 0.88;
+      return [-s, -s, s, -s, s, s, -s, s];
+    }
+    case "diamond":
+      return [0, -r * 1.12, r * 1.12, 0, 0, r * 1.12, -r * 1.12, 0];
+    case "triangle":
+      return [0, -r * 1.1, r * 0.98, r * 0.62, -r * 0.98, r * 0.62];
+    default:
+      return null;
+  }
+}
+
+/** Sem escolha do mestre: jogador = círculo, NPC (sem dono) = hexágono; oculto = traço magenta. */
 export function TokenShape({
   token,
   gridPx,
@@ -67,13 +89,13 @@ export function TokenShape({
   selected,
   onSelect,
   onPick,
+  onOpen,
   onMove,
 }: Props) {
   const { image, failed } = useImageState(token.imageUrl);
   const [hover, setHover] = useState(false);
   const lastEmit = useRef(0);
   const r = Math.max(token.size * gridPx * RADIUS_PER_SQUARE, MIN_RADIUS_PX / scale);
-  const npc = token.ownerId === null;
   const px = 1 / scale;
   // Derrotado (prancha 16): hostil com HP zero cai sozinho, NPC aliado só pelo mestre; o servidor decide.
   const defeated = token.defeated;
@@ -103,10 +125,12 @@ export function TokenShape({
     return pos;
   }
 
-  const body = npc ? (
-    <RegularPolygon sides={6} radius={r} rotation={0} fill={defeated ? SURFACE_3 : token.color} />
+  const pts = shapePoints(tokenShapeOf(token), r);
+  const fillColor = defeated ? SURFACE_3 : token.color;
+  const body = pts ? (
+    <Line points={pts} closed fill={fillColor} />
   ) : (
-    <Circle radius={r} fill={defeated ? SURFACE_3 : token.color} />
+    <Circle radius={r} fill={fillColor} />
   );
   const outline = {
     stroke: token.hidden ? GM : defeated ? TEXT_DIM : failed ? TURN : BG,
@@ -120,7 +144,6 @@ export function TokenShape({
           : undefined,
   };
   const ringR = r + HOSTILE_RING_GAP * px;
-  const hexPts = hexPoints(r);
 
   return (
     <Group
@@ -132,6 +155,7 @@ export function TokenShape({
       onMouseLeave={() => setHover(false)}
       onClick={onPick ?? onSelect}
       onTap={onPick ?? onSelect}
+      onDblClick={onOpen}
       onDragStart={onSelect}
       onDragMove={(e) => {
         const shift = (e.evt as MouseEvent).shiftKey === true;
@@ -190,9 +214,9 @@ export function TokenShape({
         {image && (
           <Group
             clipFunc={(ctx) => {
-              if (npc) {
-                ctx.moveTo(hexPts[0]!, hexPts[1]!);
-                for (let i = 2; i < hexPts.length; i += 2) ctx.lineTo(hexPts[i]!, hexPts[i + 1]!);
+              if (pts) {
+                ctx.moveTo(pts[0]!, pts[1]!);
+                for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i]!, pts[i + 1]!);
                 ctx.closePath();
               } else {
                 ctx.arc(0, 0, r, 0, Math.PI * 2, false);
@@ -261,8 +285,8 @@ export function TokenShape({
           />
         </>
       )}
-      {npc ? (
-        <Line points={hexPts} closed listening={false} {...outline} />
+      {pts ? (
+        <Line points={pts} closed listening={false} {...outline} />
       ) : (
         <Circle radius={r} listening={false} {...outline} />
       )}

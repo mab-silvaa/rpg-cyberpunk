@@ -468,7 +468,7 @@ export function HistoryPanel({
     return current === "minhas" ? owner === selfId : current === "secretas" ? secret : true;
   });
   const shown = limit === undefined ? filtered : filtered.slice(-limit);
-  // Combate lê-se do começo ao fim, com uma divisória âmbar a cada rodada.
+  // Combate lê-se do começo ao fim, com uma divisória âmbar a cada turno.
   const ordered = current === "combate" ? shown : [...shown].reverse();
   return (
     <>
@@ -514,9 +514,9 @@ export function HistoryPanel({
                   <li
                     key={`${item.key}-r`}
                     className="round-divider"
-                    aria-label={`Rodada ${item.event.round}`}
+                    aria-label={`Turno ${item.event.round}`}
                   >
-                    <span>RODADA {item.event.round}</span>
+                    <span>TURNO {item.event.round}</span>
                   </li>,
                   card,
                 ]
@@ -706,6 +706,8 @@ export function GmSheetsPanel({
               <MoreMenu
                 label={`Mais ações de ${name(c)}`}
                 items={[
+                  // Só o mestre vê esta aba; o servidor também só deixa o mestre mexer em ficha de NPC.
+                  { label: "Editar ficha", icon: "sheet", onSelect: () => onOpen(c.id) },
                   { label: "Excluir", icon: "trash", danger: true, onSelect: () => void remove(c) },
                 ]}
               />

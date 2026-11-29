@@ -461,7 +461,15 @@ export function MapView({
   // Altura real do cartão ancorado, medida depois de desenhar, para decidir acima ou abaixo.
   const popRef = useRef<HTMLDivElement>(null);
   const [popHeight, setPopHeight] = useState(POPOVER_GUESS_HEIGHT);
-  const popoverId = tokenPopover ? selectedTokenId : null;
+  // O cartão só abre com duplo clique no token (ou ao escolher na lista da pilha); o clique simples só seleciona.
+  const [cardId, setCardId] = useState<number | null>(null);
+  const [lastSelected, setLastSelected] = useState(selectedTokenId);
+  if (lastSelected !== selectedTokenId) {
+    // Trocou ou limpou a seleção: o cartão do token anterior fecha.
+    setLastSelected(selectedTokenId);
+    if (cardId !== selectedTokenId) setCardId(null);
+  }
+  const popoverId = tokenPopover && cardId === selectedTokenId ? cardId : null;
   useLayoutEffect(() => {
     const h = popRef.current?.offsetHeight;
     if (h && Math.abs(h - popHeight) > 1) setPopHeight(h);
@@ -877,10 +885,11 @@ export function MapView({
     setStackKey(null);
     setStackHover(null);
     onSelectToken(token.id);
+    setCardId(token.id);
   };
 
   // Cartão ancorado: acima do token (ou abaixo, se não couber), preso às bordas do mapa.
-  const popoverToken = tokenPopover ? (tokens.find((t) => t.id === selectedTokenId) ?? null) : null;
+  const popoverToken = popoverId !== null ? (tokens.find((t) => t.id === popoverId) ?? null) : null;
   const popoverPos = (() => {
     if (!popoverToken) return null;
     const cx = view.x + popoverToken.x * view.scale;
@@ -1003,6 +1012,14 @@ export function MapView({
                     selectedTokenId === token.id || (openStack !== null && stackHover === token.id)
                   }
                   onSelect={() => onSelectToken(token.id)}
+                  onOpen={
+                    tokenPopover && !stackOf(token.id)
+                      ? () => {
+                          onSelectToken(token.id);
+                          setCardId(token.id);
+                        }
+                      : undefined
+                  }
                   onPick={stackOf(token.id) ? () => setStackKey(stackOf(token.id)!.key) : undefined}
                   onMove={onMoveToken}
                 />

@@ -7,6 +7,7 @@ import {
   TOKEN_SIZE_MAX,
   TOKEN_SIZE_MIN,
   conditionOf,
+  isTokenShape,
   isFogged,
   maxHp,
   type ApiError,
@@ -30,6 +31,7 @@ interface TokenRow {
   y: number;
   size: number;
   color: string;
+  shape: string | null;
   image_id: number | null;
   owner_id: number | null;
   hidden: number;
@@ -42,7 +44,7 @@ interface TokenRow {
 }
 
 const SELECT = `
-  SELECT t.id, t.scene_id, t.name, t.x, t.y, t.size, t.color, t.image_id, t.owner_id, t.hidden, t.hostile, t.defeated,
+  SELECT t.id, t.scene_id, t.name, t.x, t.y, t.size, t.color, t.shape, t.image_id, t.owner_id, t.hidden, t.hostile, t.defeated,
          t.character_id, t.gm_note, i.filename, c.data AS char_data
   FROM tokens t
   LEFT JOIN images i ON i.id = t.image_id
@@ -77,6 +79,7 @@ const viewOf = (
   y: row.y,
   size: row.size,
   color: row.color,
+  shape: isTokenShape(row.shape) ? row.shape : null,
   imageUrl: row.filename ? imageUrl(row.filename) : null,
   ownerId: row.owner_id,
   hidden: row.hidden === 1,
@@ -138,6 +141,11 @@ export function parseTokenInput(body: unknown, creating: boolean): ParseResult {
       };
     }
     value.size = size;
+  }
+  if (raw.shape !== undefined) {
+    if (raw.shape !== null && !isTokenShape(raw.shape))
+      return { ok: false, error: "Forma inválida" };
+    value.shape = raw.shape;
   }
   if (raw.color !== undefined) {
     if (typeof raw.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(raw.color)) {
@@ -221,7 +229,7 @@ export class Tokens {
    */
   canSee(user: User, token: TokenView, fogged?: boolean): boolean {
     if (user.isGm) return true;
-    if (token.hidden || token.sceneId !== this.scenes.active()?.id) return false;
+    if (token.hidden || token.sceneId !== this.scenes.visibleActive()?.id) return false;
     if (token.ownerId === user.id) return true;
     return !(fogged ?? this.isFogged(token));
   }
@@ -273,8 +281,8 @@ export class Tokens {
     const y = input.y ?? (scene.imageHeight ?? 1400) / 2;
     const result = this.db
       .prepare(
-        `INSERT INTO tokens (scene_id, name, x, y, size, color, image_id, owner_id, hidden, hostile, defeated, character_id, gm_note)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tokens (scene_id, name, x, y, size, color, shape, image_id, owner_id, hidden, hostile, defeated, character_id, gm_note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         scene.id,
@@ -283,6 +291,7 @@ export class Tokens {
         this.clampY(scene.imageHeight, y),
         input.size ?? 1,
         input.color ?? TOKEN_DEFAULT_COLOR,
+        input.shape ?? null,
         input.imageId ?? null,
         input.ownerId ?? null,
         input.hidden ? 1 : 0,
@@ -305,7 +314,7 @@ export class Tokens {
     const previousImage = this.imageIdOf(id);
     this.db
       .prepare(
-        `UPDATE tokens SET name = ?, x = ?, y = ?, size = ?, color = ?, image_id = ?, owner_id = ?, hidden = ?, hostile = ?, defeated = ?,
+        `UPDATE tokens SET name = ?, x = ?, y = ?, size = ?, color = ?, shape = ?, image_id = ?, owner_id = ?, hidden = ?, hostile = ?, defeated = ?,
          character_id = ?, gm_note = ? WHERE id = ?`,
       )
       .run(
@@ -314,6 +323,7 @@ export class Tokens {
         this.clampY(scene?.imageHeight ?? null, y),
         input.size ?? current.size,
         input.color ?? current.color,
+        input.shape === undefined ? current.shape : input.shape,
         input.imageId === undefined ? previousImage : input.imageId,
         input.ownerId === undefined ? current.ownerId : input.ownerId,
         (input.hidden ?? current.hidden) ? 1 : 0,
@@ -367,6 +377,7 @@ export class Tokens {
       y: current.y,
       size: current.size,
       color: current.color,
+      shape: current.shape,
       imageId: this.imageIdOf(id),
       ownerId: current.ownerId,
       hidden: current.hidden,

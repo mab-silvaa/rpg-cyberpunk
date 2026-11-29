@@ -13,9 +13,13 @@ export interface TestServer {
   stop: () => Promise<void>;
 }
 
-export async function startServer(overrides: Partial<Config> = {}): Promise<TestServer> {
+export async function startServer(
+  overrides: Partial<Config> = {},
+  /** flatDb: o banco fica direto em dataDir (como em produção), em vez de dataDir/data. */
+  options: { flatDb?: boolean } = {},
+): Promise<TestServer> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "vtt-test-"));
-  const db = openDatabase(path.join(dataDir, "data"));
+  const db = openDatabase(options.flatDb ? dataDir : path.join(dataDir, "data"));
   const config: Config = {
     port: 0,
     dataDir,

@@ -201,15 +201,18 @@ try {
   check(shown.snapshot.tokens.length === 2, "inimigo voltou a aparecer");
   shown.socket.close();
 
-  log("Jogador clica no token de um NPC e vê o cartão ancorado, sem ficha nem HP");
+  log("Jogador dá duplo clique no token de um NPC e vê o cartão ancorado, sem ficha nem HP");
   const mapBox = await player.locator(".map").boundingBox();
   // O mapa de teste (800x600) abre ajustado e centralizado, com zoom máximo de 1,5.
   const fit = Math.min(1.5, mapBox.width / 800, mapBox.height / 600);
-  await player.mouse.click(
-    mapBox.x + (mapBox.width - 800 * fit) / 2 + boss.x * fit,
-    mapBox.y + (mapBox.height - 600 * fit) / 2 + boss.y * fit,
-  );
+  const bossX = mapBox.x + (mapBox.width - 800 * fit) / 2 + boss.x * fit;
+  const bossY = mapBox.y + (mapBox.height - 600 * fit) / 2 + boss.y * fit;
   const popover = player.locator(".token-pop");
+  // Clique simples só seleciona; o cartão abre com duplo clique.
+  await player.mouse.click(bossX, bossY);
+  await sleep(300);
+  check((await popover.count()) === 0, "clique simples não abre o cartão");
+  await player.mouse.dblclick(bossX, bossY);
   await popover.waitFor();
   const popText = await popover.innerText();
   check(popText.toLowerCase().includes("chefe"), `cartão mostra o nome (mostrou: ${popText})`);

@@ -981,6 +981,10 @@ code {
   background: var(--surface-1);
   border-left: 1px solid var(--line);
 }
+/* Menu lateral minimizado (PC): some e o mapa ocupa a largura toda. */
+.side.collapsed {
+  display: none;
+}
 .side-scroll {
   flex: 1;
   min-height: 0;

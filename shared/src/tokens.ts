@@ -7,6 +7,19 @@ export function conditionOf(hp: { current: number; max: number }): TokenConditio
   return hp.max > 0 && hp.current / hp.max <= 0.5 ? "hurt" : "standing";
 }
 
+/** Formas de token no mapa. */
+export const TOKEN_SHAPES = ["circle", "hexagon", "square", "diamond", "triangle"] as const;
+export type TokenShapeKind = (typeof TOKEN_SHAPES)[number];
+
+export const isTokenShape = (v: unknown): v is TokenShapeKind =>
+  typeof v === "string" && (TOKEN_SHAPES as readonly string[]).includes(v);
+
+/** Forma que vale para o token: a escolhida, ou círculo (jogador) / hexágono (NPC). */
+export const tokenShapeOf = (token: {
+  shape: TokenShapeKind | null;
+  ownerId: number | null;
+}): TokenShapeKind => token.shape ?? (token.ownerId === null ? "hexagon" : "circle");
+
 /** Token como o cliente o enxerga. Coordenadas em pixels da imagem; x e y são o centro. */
 export interface TokenView {
   id: number;
@@ -18,6 +31,8 @@ export interface TokenView {
   size: number;
   /** Cor de fundo e do aro, como #rrggbb. */
   color: string;
+  /** Forma escolhida pelo mestre; null = a padrão (círculo de jogador, hexágono de NPC). */
+  shape: TokenShapeKind | null;
   imageUrl: string | null;
   /** Jogador que pode mover o token; null = só o mestre. */
   ownerId: number | null;
@@ -50,6 +65,7 @@ export interface TokenInput {
   y?: number;
   size?: number;
   color?: string;
+  shape?: TokenShapeKind | null;
   imageId?: number | null;
   ownerId?: number | null;
   hidden?: boolean;

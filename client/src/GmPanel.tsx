@@ -60,6 +60,8 @@ interface Props {
   /** Ficha aberta sobre a mesa (também pelo "Ver ficha" do cartão do token). */
   openSheetId: number | null;
   onOpenSheet: (id: number | null) => void;
+  /** Muda quando o mestre aperta "Salvar": o aviso de backup antigo é conferido de novo. */
+  savedAt?: number;
 }
 
 type GmTab = "cena" | "tokens" | "combate" | "notas" | "mesa" | "fichas" | "skills" | "historico";
@@ -89,7 +91,7 @@ export function GmPanel(props: Props) {
 
   useEffect(() => {
     void api.backupStatus().then(setBackup, () => undefined);
-  }, []);
+  }, [props.savedAt]);
 
   return (
     <>

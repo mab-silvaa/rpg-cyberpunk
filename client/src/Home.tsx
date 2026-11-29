@@ -7,6 +7,7 @@ import {
   type CharacterView,
   type CombatEvent,
   EVENT_HISTORY_LIMIT,
+  isFogged,
   type HistoryItem,
   type ClientToServerEvents,
   maxHp,
@@ -98,6 +99,28 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   const [events, setEvents] = useState<CombatEvent[]>([]);
   const [fogs, setFogs] = useState<Record<number, FogState>>({});
   const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
+  // Só o mestre: mapa escondido dos jogadores, "ver como jogador" e o botão "Salvar".
+  const [mapHidden, setMapHidden] = useState(false);
+  const [playerView, setPlayerView] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState(0);
+  // Menu lateral minimizado (PC): lembrado neste navegador.
+  const [sideCollapsed, setSideCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("salandra.sideCollapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleSide = () =>
+    setSideCollapsed((on) => {
+      try {
+        localStorage.setItem("salandra.sideCollapsed", on ? "0" : "1");
+      } catch {
+        /* sem armazenamento: só vale nesta sessão */
+      }
+      return !on;
+    });
   // Só o mestre: lista de cenas e a cena que ele está olhando em prévia.
   const [scenes, setScenes] = useState<SceneSummary[]>([]);
   const [previewId, setPreviewId] = useState<number | null>(null);
@@ -140,7 +163,9 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       setEvents(snapshot.events);
       setCharacters(snapshot.characters);
       setInitiative(snapshot.initiative);
+      setMapHidden(snapshot.mapHidden);
     });
+    s.on("map:hidden", setMapHidden);
     s.on("initiative:set", setInitiative);
     s.on("skills:changed", refreshSkills);
     s.on("character:update", (c) => setCharacters((current) => upsertCharacter(current, c)));
@@ -308,6 +333,43 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     [tokens, shown],
   );
 
+  // "Ver como jogador" (só o mestre): o mapa mostra o que os jogadores recebem, na cena ativa.
+  const asPlayer = user.isGm && playerView;
+  const mapScene = asPlayer ? (mapHidden ? null : activeScene) : shown;
+  const mapFog = asPlayer ? (mapScene ? (fogs[mapScene.id] ?? null) : null) : shownFog;
+  const mapTokens = useMemo(() => {
+    if (!asPlayer) return shownTokens;
+    if (!mapScene) return [];
+    const fog = fogs[mapScene.id];
+    return tokens.filter(
+      (t) => t.sceneId === mapScene.id && !t.hidden && !(fog && isFogged(fog, t.x, t.y)),
+    );
+  }, [asPlayer, shownTokens, tokens, mapScene, fogs]);
+
+  async function saveNow() {
+    setSaving(true);
+    try {
+      const saved = await api.saveBackup();
+      setSavedAt(Date.now());
+      show(`Salvo: ${saved.file}`);
+    } catch (e) {
+      show(e instanceof Error ? e.message : "Não consegui salvar agora.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleMapHidden() {
+    const next = !mapHidden;
+    try {
+      await api.setMapHidden(next);
+      setMapHidden(next);
+      show(next ? "Mapa escondido dos jogadores." : "Mapa visível para todos de novo.");
+    } catch (e) {
+      show(e instanceof Error ? e.message : "Não consegui mudar o mapa.");
+    }
+  }
+
   async function leave() {
     await api.logout();
     onLogout();
@@ -366,13 +428,13 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     [changeToken],
   );
   const cardExtras = (token: TokenView) => ({
-    isGm: user.isGm,
-    moreItems: tokenMenu.items(token),
-    onSaveNote: user.isGm ? (text: string) => saveNote(token.id, text) : undefined,
+    isGm: user.isGm && !playerView,
+    moreItems: asPlayer ? [] : tokenMenu.items(token),
+    onSaveNote: user.isGm && !asPlayer ? (text: string) => saveNote(token.id, text) : undefined,
     actionError: tokenMenu.error?.tokenId === token.id ? tokenMenu.error.message : undefined,
   });
 
-  const outsideActive = preview !== undefined && preview.id !== activeScene?.id;
+  const outsideActive = !asPlayer && preview !== undefined && preview.id !== activeScene?.id;
   const activeEntry = initiative.entries.find((e) => e.id === initiative.activeId);
   const turnTokenId = activeEntry?.tokenId ?? null;
   const myCharacter = characters.find((c) => c.ownerId === user.id);
@@ -416,15 +478,15 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
 
   const map = (
     <MapView
-      viewOnly={narrow}
-      scene={shown}
+      viewOnly={narrow || asPlayer}
+      scene={mapScene}
       preview={outsideActive}
       // Na prévia as réguas da cena ativa não fazem sentido, e a régua do mestre não deve vazar.
       rulers={outsideActive ? [] : rulers}
-      isGm={user.isGm}
+      isGm={user.isGm && !asPlayer}
       selfId={user.id}
-      tokens={shownTokens}
-      fog={shownFog}
+      tokens={mapTokens}
+      fog={mapFog}
       onFogShape={(shape) => {
         if (shown) void api.addFogShape(shown.id, shape).catch(() => undefined);
       }}
@@ -441,7 +503,11 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
                 selfId={user.id}
                 {...cardExtras(token)}
                 onOpenSheet={() =>
-                  user.isGm ? setGmSheetId(token.characterId) : setPlayerTab("ficha")
+                  asPlayer
+                    ? undefined
+                    : user.isGm
+                      ? (setSideCollapsed(false), setGmSheetId(token.characterId))
+                      : (setSideCollapsed(false), setPlayerTab("ficha"))
                 }
                 onClose={() => setSelectedTokenId(null)}
               />
@@ -514,7 +580,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
             <div className="turn-strip" role="status">
               <Icon name="play" size={18} />
               Sua vez, {user.name}
-              <span className="mono">RODADA {initiative.round}</span>
+              <span className="mono">TURNO {initiative.round}</span>
             </div>
           )}
           <div className="m-map">
@@ -602,6 +668,56 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
           </div>
           {connection}
           <span className="grow" />
+          {user.isGm && mapHidden && (
+            <Badge tone="gm" icon="eyeoff">
+              Mapa escondido
+            </Badge>
+          )}
+          {asPlayer && (
+            <Badge tone="accent" icon="eye">
+              Visão do jogador
+            </Badge>
+          )}
+          {user.isGm && (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="box"
+                disabled={saving}
+                title="Faz um backup agora (o app também salva sozinho a cada 10 minutos)"
+                onClick={() => void saveNow()}
+              >
+                {saving ? "Salvando..." : "Salvar"}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={mapHidden ? "eye" : "eyeoff"}
+                aria-pressed={mapHidden}
+                title={
+                  mapHidden
+                    ? "Os jogadores não veem o mapa. Clique para mostrar de novo."
+                    : "Esconde o mapa dos jogadores enquanto você prepara a cena."
+                }
+                onClick={() => void toggleMapHidden()}
+              >
+                {mapHidden ? "Mostrar mapa" : "Esconder mapa"}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="user"
+                aria-pressed={playerView}
+                onClick={() => {
+                  setPlayerView((on) => !on);
+                  setSelectedTokenId(null);
+                }}
+              >
+                {playerView ? "Visão do mestre" : "Ver como jogador"}
+              </Button>
+            </>
+          )}
           {user.isGm && tunnel?.url && (
             <Button variant="ghost" size="sm" icon="copy" onClick={() => void copyLink()}>
               Copiar link
@@ -637,6 +753,16 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
               <MoreMenu label="Menu do usuário" triggerText={user.name} items={userMenu} />
             </span>
           )}
+          {!narrow && (
+            <IconButton
+              icon={sideCollapsed ? "chevl" : "chevr"}
+              label={sideCollapsed ? "Mostrar menu lateral" : "Minimizar menu lateral"}
+              variant="ghost"
+              size="sm"
+              aria-expanded={!sideCollapsed}
+              onClick={toggleSide}
+            />
+          )}
         </header>
 
         {status === "desconectado" && (
@@ -653,7 +779,10 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
             <InitiativeBar initiative={initiative} isGm={user.isGm} />
             {!narrow && <DiceBar dice={dice} isGm={user.isGm} last={lastRoll} />}
           </div>
-          <aside className="side" aria-label={user.isGm ? "Painel do mestre" : "Painel do jogador"}>
+          <aside
+            className={`side${sideCollapsed && !narrow ? " collapsed" : ""}`}
+            aria-label={user.isGm ? "Painel do mestre" : "Painel do jogador"}
+          >
             {user.isGm ? (
               <GmPanel
                 self={user}
@@ -683,6 +812,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
                 onMutePings={mutePing}
                 openSheetId={gmSheetId}
                 onOpenSheet={setGmSheetId}
+                savedAt={savedAt}
               />
             ) : (
               <>

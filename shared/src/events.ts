@@ -80,7 +80,7 @@ export function describeEvent(e: CombatEvent): string {
     case "revived":
       return `${who} foi revivido`;
     case "turn":
-      return `Rodada ${e.round ?? "?"} · vez de ${who}`;
+      return `Turno ${e.round ?? "?"} · vez de ${who}`;
     case "combat-start":
       return "O combate começou";
     case "combat-end":

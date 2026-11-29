@@ -40,6 +40,15 @@ export interface TunnelInfo {
   error?: string;
 }
 
+/** Resposta do "Salvar" do mestre: o backup que acabou de ser feito. */
+export interface BackupSaved {
+  /** Nome do arquivo na pasta de backups. */
+  file: string;
+  at: string;
+  uploads: number;
+  bytes: number;
+}
+
 export interface BackupStatus {
   /** Quando foi feito o último backup (ISO), ou null se nunca. */
   lastBackupAt: string | null;
@@ -121,6 +130,8 @@ export interface StateSnapshot {
   /** Mestre: todas as fichas. Jogador: as próprias. */
   characters: CharacterView[];
   initiative: InitiativeView;
+  /** Só o mestre: o mapa está escondido dos jogadores? (Jogador sempre recebe false.) */
+  mapHidden: boolean;
 }
 
 /** Eventos que o cliente envia ao servidor. */
@@ -156,6 +167,8 @@ export interface ServerToClientEvents {
   "state:snapshot": (snapshot: StateSnapshot) => void;
   /** A cena ativa mudou (ou ficou sem cena, com null). */
   "scene:update": (scene: SceneView | null) => void;
+  /** Só o mestre: o mapa foi escondido ou mostrado aos jogadores. */
+  "map:hidden": (hidden: boolean) => void;
   /** Régua de outro jogador; null quando ele a solta. */
   "ruler:update": (userId: number, ruler: RulerState | null) => void;
   /** Token novo ou alterado. */

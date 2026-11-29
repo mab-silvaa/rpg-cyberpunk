@@ -22,6 +22,8 @@ export interface PointerDeps {
   io: VttServer;
   /** Id da cena ativa, ou null. */
   activeSceneId: () => number | null;
+  /** Id da cena que os jogadores veem agora (null se o mapa está escondido). Padrão: a ativa. */
+  visibleSceneId?: () => number | null;
   /** Fog de uma cena (o servidor decide o que o cursor e o ping do mestre revelam). */
   fogOf: (sceneId: number) => FogState | null;
 }
@@ -66,9 +68,9 @@ export class Pointers {
       }
       // Mestre: os jogadores só o veem na cena ativa e fora da fog.
       this.deps.io.to("gm").except(socket.id).emit("cursor:move", point);
-      const active = this.deps.activeSceneId();
-      const fog = active === sceneId ? this.deps.fogOf(sceneId) : null;
-      const visible = active === sceneId && !(fog && isFogged(fog, x, y));
+      const shown = (this.deps.visibleSceneId ?? this.deps.activeSceneId)();
+      const fog = shown === sceneId ? this.deps.fogOf(sceneId) : null;
+      const visible = shown === sceneId && !(fog && isFogged(fog, x, y));
       if (visible) {
         hiddenFromPlayers = false;
         socket.to("players").emit("cursor:move", point);
@@ -95,7 +97,9 @@ export class Pointers {
       ) {
         return reply({ ok: false, error: "Ping inválido" });
       }
-      if (this.deps.activeSceneId() !== raw.sceneId) {
+      const shown = (this.deps.visibleSceneId ?? this.deps.activeSceneId)();
+      // O mestre pinga na cena ativa mesmo com o mapa escondido; só os jogadores deixam de ver.
+      if ((user.isGm ? this.deps.activeSceneId() : shown) !== raw.sceneId) {
         return reply({ ok: false, error: "Esta cena não está ativa" });
       }
       const now = Date.now();
@@ -117,6 +121,9 @@ export class Pointers {
       if (!user.isGm && this.muted.has(user.id)) {
         // Silenciado: só ele e o mestre veem, sem aviso.
         this.deps.io.to(`user:${user.id}`).to("gm").emit("ping:show", ping);
+      } else if (user.isGm && shown !== raw.sceneId) {
+        // Mapa escondido: o ping do mestre fica só com ele.
+        this.deps.io.to("gm").emit("ping:show", ping);
       } else {
         this.deps.io.emit("ping:show", ping);
       }
