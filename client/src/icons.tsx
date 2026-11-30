@@ -30,6 +30,7 @@ const PATHS = {
   brush: '<path d="M4 20c3 0 5-1 5-4l9-9-3-3-9 9c-3 0-4 2-2 7z"/>',
   fog: '<path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9z"/>',
   chevd: '<path d="M6 9l6 6 6-6"/>',
+  chevu: '<path d="M6 15l6-6 6 6"/>',
   alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
@@ -61,6 +62,23 @@ const PATHS = {
   pingTarget:
     '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
   pingDoubt: '<path d="M8.5 9a3.5 3.5 0 1 1 5.2 3c-1.2.7-1.7 1.4-1.7 2.8"/><path d="M12 19h.01"/>',
+  // Prancha 39: "Salvar" (disquete).
+  save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/>',
+  // Prancha 41: barra de texto das notas.
+  bold: '<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/>',
+  italic: '<path d="M10 5h8M6 19h8M14 5l-4 14"/>',
+  heading: '<path d="M6 5v14M18 5v14M6 12h12"/>',
+  bullets:
+    '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="5" cy="6" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="5" cy="18" r="1"/>',
+  numbered: '<path d="M10 6h10M10 12h10M10 18h10M4 5h1v4M4 9h2M4 15h2l-2 3h2"/>',
+  quote: '<path d="M5 6v12M9 8h10M9 12h10M9 16h6"/>',
+  rule: '<path d="M3 12h18"/>',
+  // Prancha 40: formas de token (seletor do formulário).
+  shapeCircle: '<circle cx="12" cy="12" r="8"/>',
+  shapeHexagon: '<path d="M12 20L5.2 16V8L12 4l6.8 4v8z"/>',
+  shapeSquare: '<path d="M5 5h14v14H5z"/>',
+  shapeDiamond: '<path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"/>',
+  shapeTriangle: '<path d="M12 3.5l8.5 15.5h-17z"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

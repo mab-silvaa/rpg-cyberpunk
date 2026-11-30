@@ -608,7 +608,13 @@ export function registerTokenRoutes(deps: {
 const MIN_MOVE_INTERVAL_MS = 30;
 
 /** Arrasto de tokens por conexão. */
-export function registerTokenSocket(socket: VttSocket, tokens: Tokens, hub: TokenHub): void {
+export function registerTokenSocket(
+  socket: VttSocket,
+  tokens: Tokens,
+  hub: TokenHub,
+  /** O mestre liberou o movimento dos jogadores? (Prancha 37.) */
+  playersMove: () => boolean = () => true,
+): void {
   const { user } = socket.data;
   let lastDrag = 0;
 
@@ -636,8 +642,9 @@ export function registerTokenSocket(socket: VttSocket, tokens: Tokens, hub: Toke
     const token = tokens.byId(move.id);
     if (!token) return correct(move.id);
 
-    // Jogador só move o próprio token, enquanto ele está à vista dele (cena ativa, não oculto).
-    if (!user.isGm && !(token.ownerId === user.id && tokens.canSee(user, token))) {
+    // Jogador só move o próprio token, enquanto ele está à vista dele (cena ativa, não oculto) e o
+    // mestre não travou o movimento. Recusado: o token volta para onde o servidor o tem.
+    if (!user.isGm && !(playersMove() && token.ownerId === user.id && tokens.canSee(user, token))) {
       return correct(token.id);
     }
 

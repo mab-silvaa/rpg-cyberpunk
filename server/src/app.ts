@@ -176,7 +176,7 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     const author = !by ? null : by.isGm ? "gm" : by.id === after.ownerId ? "self" : "user";
     logEvent({
       author,
-      authorName: author === "user" ? by!.name : null,
+      authorName: author === "user" || author === "self" ? by!.name : null,
       kind: "hp",
       actor: after.data.handle || CHARACTER_NAME_FALLBACK,
       userId: after.ownerId,
@@ -356,12 +356,15 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     },
     isMapHidden: () => scenes.isHidden(),
     onMapHiddenChange: () => {
-      io.to("gm").emit("map:hidden", scenes.isHidden());
+      io.emit("map:hidden", scenes.isHidden());
       const visible = scenes.visibleActive();
       io.to("players").emit("scene:update", visible ? toView(visible) : null);
       const visibleFog = visible ? fog.state(visible.id) : null;
       if (visibleFog) io.to("players").emit("fog:set", visibleFog);
       tokenHub.resync();
+    },
+    onPlayersMoveChange: (allowed) => {
+      io.emit("table:players-move", allowed);
     },
   });
   registerTokenRoutes({
@@ -507,13 +510,14 @@ export function createApp(config: Config, db: Database.Database): AppContext {
         combatLog.recent(user.isGm),
         characters.forUser(user),
         initiative.view(user.isGm),
-        user.isGm && scenes.isHidden(),
+        scenes.isHidden(),
+        scenes.playersMove(),
       ),
     );
     registerMapSocket(socket, rulers, () => scenes.isHidden());
     pointers.register(socket);
     if (user.isGm) socket.emit("ping:muted", pointers.mutedIds());
-    registerTokenSocket(socket, tokens, tokenHub);
+    registerTokenSocket(socket, tokens, tokenHub, () => scenes.playersMove());
     registerDiceSocket(socket, io, rolls);
     registerCharacterSocket(socket, characters, characterHub, onCharacterChanged, logHpChange);
     broadcastPresence();

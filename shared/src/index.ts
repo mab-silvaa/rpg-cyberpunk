@@ -130,8 +130,13 @@ export interface StateSnapshot {
   /** Mestre: todas as fichas. Jogador: as próprias. */
   characters: CharacterView[];
   initiative: InitiativeView;
-  /** Só o mestre: o mapa está escondido dos jogadores? (Jogador sempre recebe false.) */
+  /**
+   * O mapa está escondido dos jogadores? O jogador também recebe, para mostrar "o mestre está
+   * preparando o mapa" (prancha 39) em vez de "Nenhuma cena ativa".
+   */
   mapHidden: boolean;
+  /** Os jogadores podem mover o próprio token? (Prancha 37: o mestre trava e libera.) */
+  playersMove: boolean;
 }
 
 /** Eventos que o cliente envia ao servidor. */
@@ -167,8 +172,10 @@ export interface ServerToClientEvents {
   "state:snapshot": (snapshot: StateSnapshot) => void;
   /** A cena ativa mudou (ou ficou sem cena, com null). */
   "scene:update": (scene: SceneView | null) => void;
-  /** Só o mestre: o mapa foi escondido ou mostrado aos jogadores. */
+  /** O mapa foi escondido ou mostrado aos jogadores. */
   "map:hidden": (hidden: boolean) => void;
+  /** O mestre travou ou liberou o movimento dos tokens dos jogadores. */
+  "table:players-move": (allowed: boolean) => void;
   /** Régua de outro jogador; null quando ele a solta. */
   "ruler:update": (userId: number, ruler: RulerState | null) => void;
   /** Token novo ou alterado. */

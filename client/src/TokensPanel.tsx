@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   TOKEN_NAME_MAX_LENGTH,
   TOKEN_SIZE_MAX,
   TOKEN_SIZE_MIN,
   TOKEN_SHAPES,
+  initials,
   tokenShapeOf,
   type CharacterData,
   type CharacterReply,
@@ -59,21 +60,23 @@ interface FormValues {
   image: ImageInfo | null | undefined;
 }
 
-/** As oito cores de dono de token do sistema de design (luminosidades diferentes). */
+/**
+ * As onze cores de token da prancha 40: as seis dos jogadores (na ordem das cores de cursor), o
+ * laranja padrão de NPC e as quatro novas. Âmbar fica de fora (é o anel da vez) e o magenta do
+ * mestre (#FF4FA8) também.
+ */
 const OWNER_COLORS: { hex: string; name: string }[] = [
   { hex: "#22e5ff", name: "Ciano" },
-  { hex: "#ffc61a", name: "Âmbar" },
-  { hex: "#7cf28b", name: "Verde" },
+  { hex: "#b4ff39", name: "Lima" },
+  { hex: "#5c8dff", name: "Azul" },
   { hex: "#b197ff", name: "Violeta" },
-  { hex: "#ff8a3d", name: "Laranja" },
-  { hex: "#f2f5ff", name: "Branco" },
-  { hex: "#4d8bff", name: "Azul" },
-  { hex: "#ff7ac8", name: "Rosa" },
-  // Mais quatro, tiradas das cores de estado do próprio sistema (danger, gm, ok e o texto suave).
-  { hex: "#ff5c6c", name: "Vermelho" },
-  { hex: "#ff4fa8", name: "Magenta" },
-  { hex: "#3ddc97", name: "Menta" },
-  { hex: "#a3acc7", name: "Cinza" },
+  { hex: "#ff7a9c", name: "Rosa" },
+  { hex: "#f2f6ff", name: "Branco" },
+  { hex: "#ff7a59", name: "Laranja" },
+  { hex: "#e8453c", name: "Vermelho" },
+  { hex: "#d65cff", name: "Magenta" },
+  { hex: "#3ddcb0", name: "Menta" },
+  { hex: "#8a93ad", name: "Cinza" },
 ];
 
 const SHAPE_LABELS: Record<TokenShapeKind, string> = {
@@ -84,13 +87,193 @@ const SHAPE_LABELS: Record<TokenShapeKind, string> = {
   triangle: "Triângulo",
 };
 
+/** Pontos de cada forma no desenho de 28 px do seletor (prancha 40). */
+const SHAPE_ICON_POINTS: Record<Exclude<TokenShapeKind, "circle">, string> = {
+  hexagon: "14,23 6.2,18.5 6.2,9.5 14,5 21.8,9.5 21.8,18.5",
+  square: "5.9,5.9 22.1,5.9 22.1,22.1 5.9,22.1",
+  diamond: "14,3.9 24.1,14 14,24.1 3.9,14",
+  triangle: "14,3.2 24.1,20.8 3.9,20.8",
+};
+
+/** Grupo de escolha única com as cinco formas; as setas movem entre elas. */
+function ShapePicker({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: TokenShapeKind;
+  disabled?: boolean;
+  onChange: (shape: TokenShapeKind) => void;
+}) {
+  const move = (e: KeyboardEvent<HTMLButtonElement>, from: number) => {
+    const delta =
+      e.key === "ArrowRight" || e.key === "ArrowDown"
+        ? 1
+        : e.key === "ArrowLeft" || e.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (!delta) return;
+    e.preventDefault();
+    const next = TOKEN_SHAPES[(from + delta + TOKEN_SHAPES.length) % TOKEN_SHAPES.length]!;
+    onChange(next);
+    const group = e.currentTarget.parentElement;
+    requestAnimationFrame(() => group?.querySelector<HTMLElement>("[aria-checked=true]")?.focus());
+  };
+  return (
+    <div className="field">
+      <span className="shape-head">
+        <span className="t-label">Forma</span>
+        <span className="details">Hostil é o anel vermelho, não uma forma.</span>
+      </span>
+      <div className="shape-picker" role="radiogroup" aria-label="Forma do token">
+        {TOKEN_SHAPES.map((k, i) => {
+          const on = k === value;
+          const stroke = on ? "var(--accent)" : "var(--text-dim)";
+          return (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={SHAPE_LABELS[k]}
+              tabIndex={on ? 0 : -1}
+              disabled={disabled}
+              className="shape-btn"
+              onClick={() => onChange(k)}
+              onKeyDown={(e) => move(e, i)}
+            >
+              <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+                {k === "circle" ? (
+                  <circle
+                    cx="14"
+                    cy="14"
+                    r="9"
+                    fill={on ? stroke : "none"}
+                    stroke={stroke}
+                    strokeWidth="2"
+                  />
+                ) : (
+                  <polygon
+                    points={SHAPE_ICON_POINTS[k]}
+                    fill={on ? stroke : "none"}
+                    stroke={stroke}
+                    strokeWidth="2"
+                  />
+                )}
+              </svg>
+              <span>{SHAPE_LABELS[k]}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Prévia do formulário: o token com a forma e a cor escolhidas (prancha 40). */
+function TokenPreview({
+  shape,
+  color,
+  name,
+}: {
+  shape: TokenShapeKind;
+  color: string;
+  name: string;
+}) {
+  const cx = 70;
+  const cy = 52;
+  const r = 27;
+  const poly = (pts: [number, number][]) => pts.map(([x, y]) => `${cx + x},${cy + y}`).join(" ");
+  const body =
+    shape === "circle" ? (
+      <circle cx={cx} cy={cy} r={r} fill={color} stroke="var(--bg)" strokeWidth="2.4" />
+    ) : (
+      <polygon
+        points={poly(
+          shape === "hexagon"
+            ? Array.from({ length: 6 }, (_, i): [number, number] => [
+                r * Math.cos(Math.PI / 6 + (i * Math.PI) / 3),
+                r * Math.sin(Math.PI / 6 + (i * Math.PI) / 3),
+              ])
+            : shape === "square"
+              ? [
+                  [-r * 0.9, -r * 0.9],
+                  [r * 0.9, -r * 0.9],
+                  [r * 0.9, r * 0.9],
+                  [-r * 0.9, r * 0.9],
+                ]
+              : shape === "diamond"
+                ? [
+                    [0, -r * 1.12],
+                    [r * 1.12, 0],
+                    [0, r * 1.12],
+                    [-r * 1.12, 0],
+                  ]
+                : [
+                    [0, -r * 1.15],
+                    [r * 1.05, r * 0.7],
+                    [-r * 1.05, r * 0.7],
+                  ],
+        )}
+        fill={color}
+        stroke="var(--bg)"
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+    );
+  const label = name.trim().split(/\s+/)[0]?.slice(0, 8) ?? "";
+  return (
+    <svg
+      className="token-preview"
+      width="140"
+      height="120"
+      viewBox="0 0 140 120"
+      role="img"
+      aria-label="Prévia do token"
+    >
+      {body}
+      <text
+        x={cx}
+        y={shape === "triangle" ? cy + 16 : cy + 6}
+        textAnchor="middle"
+        fontFamily="Chakra Petch, sans-serif"
+        fontWeight="700"
+        fontSize="17"
+        fill="var(--bg)"
+      >
+        {initials(name || "Token")}
+      </text>
+      {label && (
+        <g>
+          <rect x={cx - 25} y="99" width="50" height="20" fill="rgba(7,8,13,0.85)" />
+          <text
+            x={cx}
+            y="113"
+            textAnchor="middle"
+            fontFamily="JetBrains Mono, monospace"
+            fontWeight="600"
+            fontSize="12"
+            fill="var(--text)"
+          >
+            {label}
+          </text>
+        </g>
+      )}
+    </svg>
+  );
+}
+
 function ColorPicker({ value, onChange }: { value: string; onChange: (hex: string) => void }) {
+  const current = value.toLowerCase();
+  // Cor antiga (de antes da paleta nova) continua escolhida até o mestre trocar.
+  const known = OWNER_COLORS.some((c) => c.hex === current);
+  const colors = known ? OWNER_COLORS : [{ hex: current, name: "Cor atual" }, ...OWNER_COLORS];
   return (
     <div className="field" role="radiogroup" aria-label="Cor do token">
-      <span className="t-label">Cor do dono</span>
-      <div className="actions" style={{ gap: 8 }}>
-        {OWNER_COLORS.map((c) => {
-          const on = value.toLowerCase() === c.hex;
+      <span className="t-label">Cor</span>
+      <div className="swatch-row">
+        {colors.map((c) => {
+          const on = current === c.hex;
           return (
             <button
               key={c.hex}
@@ -102,9 +285,7 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (hex: strin
               className="swatch-btn"
               style={{ background: c.hex }}
               onClick={() => onChange(c.hex)}
-            >
-              {on && <Icon name="check" size={20} />}
-            </button>
+            />
           );
         })}
       </div>
@@ -177,21 +358,12 @@ function TokenForm({
           onChange={setSize}
         />
       </Field>
+      <ShapePicker value={tokenShapeOf({ shape, ownerId })} disabled={busy} onChange={setShape} />
       <ColorPicker value={color} onChange={setColor} />
-      <SelectField
-        label="Forma"
-        value={shape ?? ""}
-        onChange={(e) =>
-          setShape(e.target.value === "" ? null : (e.target.value as TokenShapeKind))
-        }
-      >
-        <option value="">Padrão (círculo de jogador, hexágono de NPC)</option>
-        {TOKEN_SHAPES.map((s) => (
-          <option key={s} value={s}>
-            {SHAPE_LABELS[s]}
-          </option>
-        ))}
-      </SelectField>
+      <div className="token-preview-row">
+        <span className="t-label">Prévia</span>
+        <TokenPreview shape={tokenShapeOf({ shape, ownerId })} color={color} name={name} />
+      </div>
       <SelectField
         label="Quem move"
         value={ownerId ?? ""}
@@ -224,7 +396,7 @@ function TokenForm({
         kind="token"
         title="Imagem do token"
         currentUrl={initial?.imageUrl ?? null}
-        shape={tokenShapeOf({ shape, ownerId }) === "hexagon" ? "hex" : "circle"}
+        shape={tokenShapeOf({ shape, ownerId })}
         onChange={setImage}
         onBusy={setUploading}
       />
@@ -350,6 +522,20 @@ export function TokensPanel({
                   <span className="swatch" style={{ background: token.color }} />
                   {token.name}
                 </button>
+                {token.gmNote && (
+                  <span className="note-mark">
+                    <button
+                      type="button"
+                      aria-label={`Nota do mestre de ${token.name}`}
+                      onClick={() => onSelect(token.id)}
+                    >
+                      <Icon name="note" size={16} color="var(--gm)" />
+                    </button>
+                    <span className="note-mark-tip" role="tooltip">
+                      {token.gmNote}
+                    </span>
+                  </span>
+                )}
                 {token.hidden && (
                   <Badge tone="gm" icon="eyeoff">
                     Oculto

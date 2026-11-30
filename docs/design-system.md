@@ -41,15 +41,18 @@ Como usar a lista:
 ### Mesa do mestre
 
 - [ ] **e. Interruptor "Jogadores movem tokens"**
+  - **Desenhado (prancha 37) e montado no app; falta validar.** O que ficou diferente do desenho está em "Pranchas 37 a 43", abaixo.
   - O quê: liga e desliga se os jogadores podem arrastar o próprio token (para travar a mesa no meio de uma cena ou de um combate).
   - Onde: do mestre (barra de cima ou aba Cena); o jogador precisa de um aviso quando está desligado.
   - Desenhar: o interruptor (ligado, desligado, salvando, erro), o selo para o mestre lembrar que está desligado, o que o jogador vê ao tentar arrastar (cadeado, aviso rápido ou faixa) e o token no mapa (cursor, estado travado), no PC e no celular.
   - Hoje: não existe; cada jogador sempre move só o próprio token (o servidor confere o dono em `tokens.ts`) e o mestre move todos.
 - [ ] **f. Detalhes da nota do mestre e do autor do dano**
+  - **Desenhado (prancha 38) e montado no app; falta validar.** O que ficou diferente do desenho está em "Pranchas 37 a 43", abaixo.
   - Nota do mestre no token de NPC: hoje é uma caixa de texto no cartão do token (até 200 letras, Ctrl+Enter salva, só o mestre vê, nunca chega ao jogador). Falta: estado "sem nota" e "com nota" (indicador no cartão e na lista de tokens), contador de letras, erro ao salvar, nota longa (rolagem ou corte) e onde ela aparece para o mestre no celular.
   - Autor do dano no histórico: hoje é só texto ("Mestre ajustou o HP de X / Ajuste direto, sem rolagem", "Origem oculta", "X se feriu", "{nome} causou dano a X"). Falta: arma e dados do ataque (`source`, hoje vazio), quando a rolagem de ataque aplicar dano; selo "Desfeito pelo mestre" (hoje não existe desfazer); como o mestre distingue "Origem oculta" dos outros casos.
   - Onde: cartão do token (`TokenCard.tsx`) e cartão de dano do histórico (`EventCard`).
-- [ ] **g. Peças do pacote de ajustes do mestre (pedem peça própria)** (detalhes do que o app faz hoje estão em "Pacote de ajustes do mestre", abaixo)
+- [ ] **g. Peças do pacote de ajustes do mestre (pedem peça própria)** (detalhes do que o app faz hoje estão em "Pacote de ajustes do mestre", abaixo; o menu lateral minimizável continua pendente e é decidido no item **k**)
+  - **Desenhado (pranchas 39 e 40) e montado no app; falta validar.** O que ficou diferente do desenho está em "Pranchas 37 a 43", abaixo.
   - **Botão "Salvar":** lugar e ícone na barra de cima do mestre (hoje usa o ícone de caixa); estados repouso, salvando, salvo (aviso com o nome do arquivo) e erro; relação com o aviso de "faz mais de 7 dias sem backup".
   - **"Ver como jogador":** como o mapa deve parecer (faixa, moldura, selo "Visão do jogador" e botão "Visão do mestre"), no PC e no celular. Hoje: selo e botão simples, só no navegador do mestre.
   - **"Esconder mapa":** desenho do botão e do selo "Mapa escondido" para o mestre, e **a tela do jogador com aviso próprio** ("o mestre está preparando o mapa"; hoje reaproveita "Nenhuma cena ativa"), no PC e no celular.
@@ -60,11 +63,13 @@ Como usar a lista:
 ### Notas e fog
 
 - [ ] **h. Modal central de notas com blur no fundo e barra de ferramentas de texto**
+  - **Desenhado (prancha 41) e montado no app; falta validar.** O que ficou diferente do desenho está em "Pranchas 37 a 43", abaixo.
   - O quê: a nota (do mestre e do jogador) passa a ser editada num modal grande no centro da tela, com o fundo desfocado, e o texto ganha uma barra de ferramentas (negrito, itálico, título, lista com marcadores, lista numerada, citação, linha divisória, link; o Design decide o conjunto final).
   - Onde: aba Notas do mestre e do jogador (`NotesPanel.tsx`).
   - Desenhar: o modal (tamanho no PC, tela cheia no celular, fechar por ✕, Esc e clique no fundo, o que fazer se há texto não salvo), a barra de ferramentas (estados ativo, desativado, foco, atalhos), os estados salva / salvando / erro, a nota vazia, a lista de notas, o seletor **"Compartilhada com o mestre" ou "Privada"** do jogador (selo, cadeado, aviso de que o mestre nunca vê as privadas) e o selo na lista de notas.
   - Hoje: lista de notas e um editor de texto simples dentro do painel, com título, "Ver formatado" (markdown), salvamento automático depois de 0,8 s. A thread de notas dos jogadores está montando uma versão provisória do modal com as peças existentes; vale conferir e substituir.
 - [ ] **i. Fog com blur alto nas bordas**
+  - **Desenhado (prancha 42) e montado no app; falta validar.** O que ficou diferente do desenho está em "Pranchas 37 a 43", abaixo.
   - O quê: as bordas da névoa ficam bem suavizadas (blur forte) em vez de corte seco.
   - Onde: camada de fog do mapa (`FogLayer.tsx`), vista do jogador, vista do mestre (névoa a 55 %) e a prévia "Ver como jogador".
   - Desenhar: o raio do blur (em px ou em quadrados da grade, e se acompanha o zoom), como a borda fica em revelar e cobrir com pincel e com retângulo, cena escura e clara, o contraste mínimo para o mestre enxergar o limite real, se o mestre ajusta o blur (ver item **j**, popover da ferramenta) e a miniatura de cena.
@@ -73,6 +78,7 @@ Como usar a lista:
 ### Ferramentas e menus do mapa
 
 - [ ] **j. Popover de configurações de uma ferramenta + slider do pincel**
+  - **Desenhado (prancha 43) e montado no app; falta validar.** O que ficou diferente do desenho está em "Pranchas 37 a 43", abaixo.
   - O quê: clicar numa ferramenta do mapa que já está selecionada abre um popover com as configurações dela. O tamanho do pincel vira um slider e substitui a caixa de número.
   - Onde: barra de ferramentas do mapa do mestre (`MapView.tsx`): pincel revelar, pincel cobrir, retângulos, régua e ping.
   - Desenhar: o popover (ponta, posição acima ou abaixo da barra, fechar por Esc, clique fora ou novo clique), o slider (de 4 a 2000 px no código; o que mostrar: valor numérico editável, prévia do tamanho sobre o mapa, atalhos de tamanho em casas da grade), o que cada ferramenta tem dentro (ex.: blur das bordas da fog, ver item **i**), e o aspecto no celular se o mestre usar.
@@ -238,3 +244,24 @@ Feito só com peças que já existem (botão, botão de ícone, selo, filtro seg
 3. **Barra de ferramentas de texto:** negrito (Ctrl+B), itálico (Ctrl+I), título, subtítulo, lista com marcadores, lista numerada, citação e link. Como não há ícones de negrito, itálico etc. no sistema, os botões usam texto curto ("B", "I", "Título", "Sub", "1.", "“ ”") e os ícones `list` e `link`, em botões `ghost` pequenos. Enter dentro de uma lista abre o próximo item; Enter num item vazio fecha a lista. Falta o Design desenhar a barra (ícones próprios, separadores, estado ligado).
 4. **Fog com borda borrada (jogador):** a borda da fog que o jogador vê agora é macia, com desvio padrão de 0,4 quadrado do grid, só do lado revelado: a área coberta continua 100 % opaca (conferido por pixel) e traços finos de fog coberta não somem. Navegador sem `ctx.filter` (Safari) mantém a borda dura. Hachura do mestre inalterada. Corredores de 1 quadrado ficam mais escuros no meio. Falta o Design aprovar a força do desfoque (hoje a constante `FOG_BLUR_SQUARES` em `fogBitmap.ts`) e dizer se o mestre deve ver o mesmo desfoque.
 5. **Cartão do token (jogador), nome comprido:** no cartão solto do PC o nome quebrava no meio da palavra ("CORPORA / TIVO") porque a coluna do nome é estreita. Agora o nome nunca é cortado no meio de uma palavra, vai até 4 linhas, e nomes com mais de 14 letras usam fonte de 16 px e foto de 72 px (em vez de 20 px e 96 px). O texto de "token sem ficha" deixou de dizer ao jogador que "o mestre pode criar uma". Falta o Design dizer como o cartão deve tratar nomes longos (largura maior, nome acima da foto, etc.).
+
+## Pranchas 37 a 43 (itens e a j)
+
+Montadas no app, ainda para validar. O que o desenho pediu e o app não faz, ou faz diferente, vem primeiro.
+
+**Não montado (precisa de recurso novo ou de decisão)**
+
+- **Nota do mestre (38):** clicar no ícone de nota da lista de tokens só seleciona o token; o cartão abre com duplo clique no token do mapa. "Fechar o cartão com texto não salvo pergunta 'Descartar a nota?'" só vale para Cancelar e Esc; fechar o cartão pelo ✕ ou clicando fora não pergunta.
+- **Autor do dano (38):** "acertou", a arma e "ataque de {nome}" aparecem quando o servidor já guarda `source`, mas **dados da rolagem, o atalho "Ver rolagem" e o selo "Desfeito pelo mestre" não existem**: hoje uma rolagem de ataque não aplica dano nem liga a rolagem ao acontecimento, e não há desfazer. Também não existe "Origem oculta" com a origem real para o mestre (o app esconde a origem do ajuste do mestre para os jogadores, mas não deixa o mestre marcar "ocultar a origem" de propósito, como numa armadilha). Cada um desses é um recurso novo.
+- **Notas (41):** o editor continua sendo uma caixa de texto em Markdown com a barra de oito comandos que insere as marcas (negrito, itálico, título, lista, lista numerada, citação, linha divisória, link), e o botão "Ver formatado" fica ao lado (não está no desenho, foi mantido para dar para ver o resultado). Um editor que mostra a formatação enquanto se digita (como o desenho) exigiria trocar a caixa de texto por um editor rico, o que é um trabalho à parte. No celular o modal é tela cheia, mas o menu "Mais" (excluir, privacidade) não foi montado: o seletor de privacidade fica no topo e excluir continua na lista.
+- **Notas (41), lista:** a lista de notas segue como era (painéis "Minhas notas" e "Compartilhadas"); o desenho novo da lista (título, primeira linha, hora, selo) não foi montado.
+- **Fog (42):** o raio é o desvio padrão do desfoque, em quadrados da grade (0, 0,25, 0,5, 1 ou 2; padrão 0,5), e vale para a cena inteira. A borda mole fica só do lado revelado, para o desfoque nunca clarear o que está coberto. No Safari antigo, que não desfoca no canvas, a borda continua dura. A miniatura de cena não mostra a névoa.
+- **Menu lateral minimizável (item g)** e o desenho do celular para as ferramentas do mapa seguem como estavam.
+
+**Diferenças e decisões**
+
+- **Paleta (40):** o app já tinha vermelho, magenta, menta e cinza, tirados de `danger`, `gm`, `ok` e do texto suave (`#FF5C6C`, `#FF4FA8`, `#3DDC97`, `#A3ACC7`). O Design propôs outros tons (`#E8453C`, `#D65CFF`, `#3DDCB0`, `#8A93AD`) justamente para não repetir as cores de estado; **o app adotou as onze cores do desenho**, incluindo Lima, Azul, Rosa e Branco no lugar dos tons antigos (a ordem segue as cores de cursor). Tokens que já existem com uma cor antiga mantêm a cor e aparecem como "Cor atual" no formulário até o mestre trocar. O Design avisou que o vermelho fica a 9° do anel hostil; foi mantido na lista, e o Matheus decide se tira.
+- **Mapa escondido (39):** agora o jogador recebe `mapHidden` (antes só o mestre), para poder mostrar a tela "O mestre está preparando o mapa". O servidor continua sem mandar a cena, os tokens e a névoa para o jogador enquanto o mapa está escondido.
+- **Trava de tokens (37):** o servidor recusa o movimento do jogador (`token:move` e a posição final) e devolve o token ao lugar. O mestre arrasta como sempre. O ajuste vale para a mesa inteira, em todas as cenas, e fica guardado no banco.
+- **Ferramentas (43):** o segundo clique na ferramenta abre o popover (Esc, clique fora ou novo clique fecham). Pincel: régua logarítmica de 4 a 2000 px, valor editável, atalhos de 1, 2, 5 e 10 casas, suavidade da borda, prévia do tamanho sobre o mapa e as teclas `[` e `]` (e Shift + rolar) mudam o tamanho. Régua: metros ou casas. Ping: o tipo do ping de um clique (um clique rápido com o Ping armado ou Alt envia esse tipo, sem abrir a roda). Retângulo: revelar ou cobrir. Os valores ficam lembrados neste navegador.
+- **Salvar (39):** Ctrl+S salva a mesa; o aviso de mais de 7 dias sem backup agora é uma faixa embaixo da barra, com "Salvar agora" e "Dispensar até amanhã", no lugar do aviso antigo da aba Cena. Na barra, os rótulos dos botões somem em janelas menores que 1500 px (ficam os ícones com o nome acessível).

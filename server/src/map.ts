@@ -36,6 +36,8 @@ export interface MapDeps {
   isMapHidden: () => boolean;
   /** O mestre escondeu ou mostrou o mapa: avisa o mestre e refaz o que os jogadores veem. */
   onMapHiddenChange: () => void;
+  /** O mestre travou ou liberou o movimento dos tokens dos jogadores (prancha 37). */
+  onPlayersMoveChange: (allowed: boolean) => void;
 }
 
 const fail = (res: Response, status: number, error: string): void => {
@@ -104,6 +106,21 @@ export function registerMapRoutes(deps: MapDeps): {
     res.json({ hidden });
   });
 
+  app.get("/api/map/players-move", requireGm, (_req, res) => {
+    res.json({ allowed: scenes.playersMove() });
+  });
+
+  // "Jogadores movem tokens": travado, só o mestre move; o servidor recusa o arrasto dos jogadores.
+  app.put("/api/map/players-move", requireGm, (req, res) => {
+    const allowed = (req.body as { allowed?: unknown } | undefined)?.allowed;
+    if (typeof allowed !== "boolean") return fail(res, 400, "allowed deve ser verdadeiro ou falso");
+    if (allowed !== scenes.playersMove()) {
+      scenes.setPlayersMove(allowed);
+      deps.onPlayersMoveChange(allowed);
+    }
+    res.json({ allowed });
+  });
+
   app.get("/api/scenes", requireGm, (_req, res) => {
     res.json(scenes.list());
   });
@@ -161,6 +178,7 @@ export function snapshotFor(
   characters: CharacterView[],
   initiative: InitiativeView,
   mapHidden = false,
+  playersMove = true,
 ): StateSnapshot {
   return {
     scene: scene ? toView(scene) : null,
@@ -172,6 +190,7 @@ export function snapshotFor(
     characters,
     initiative,
     mapHidden,
+    playersMove,
   };
 }
 
