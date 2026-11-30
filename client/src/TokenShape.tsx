@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type Konva from "konva";
-import { Circle, Group, Image as KonvaImage, Line, Rect, Text } from "react-konva";
+import { Circle, Group, Image as KonvaImage, Line, Rect, Shape, Text } from "react-konva";
 import {
   initials,
   snapToGrid,
@@ -47,6 +47,11 @@ interface Props {
   turn: boolean;
   selected: boolean;
   onSelect: () => void;
+  /** O mestre travou os tokens e este é o do jogador: não arrasta, e tentar mostra o aviso (prancha 37). */
+  lockedMine?: boolean;
+  /** Cadeado âmbar no canto: os tokens de jogador enquanto o movimento está travado. */
+  showLock?: boolean;
+  onLockedTry?: (at: { x: number; y: number }) => void;
   /** Clique ou toque (sem arrastar). Na pilha de tokens abre a lista de nomes (prancha 30). */
   onPick?: () => void;
   /** Duplo clique: abre o cartão do token (só no PC). */
@@ -66,16 +71,64 @@ function shapePoints(shape: TokenShapeKind, r: number): number[] | null {
     case "hexagon":
       return hexPoints(r);
     case "square": {
-      const s = r * 0.88;
+      const s = r * 0.9;
       return [-s, -s, s, -s, s, s, -s, s];
     }
     case "diamond":
       return [0, -r * 1.12, r * 1.12, 0, 0, r * 1.12, -r * 1.12, 0];
     case "triangle":
-      return [0, -r * 1.1, r * 0.98, r * 0.62, -r * 0.98, r * 0.62];
+      return [0, -r * 1.196, r * 1.127, r * 0.754, -r * 1.127, r * 0.754];
     default:
       return null;
   }
+}
+
+/** Maior distância de um ponto da forma ao centro, nos dois eixos (a seleção usa esse quadro). */
+const reach = (pts: number[] | null, r: number): number =>
+  pts ? Math.max(...pts.map((v) => Math.abs(v))) : r;
+
+/** O contorno de um anel (hostil ou da vez): a mesma forma, afastada `gap` do token. */
+function Ring({
+  pts,
+  r,
+  gap,
+  ...rest
+}: {
+  pts: number[] | null;
+  r: number;
+  gap: number;
+  stroke: string;
+  strokeWidth: number;
+  dash?: number[];
+  opacity?: number;
+}) {
+  if (!pts) return <Circle radius={r + gap} listening={false} {...rest} />;
+  const k = (r + gap) / r;
+  return <Line points={pts.map((v) => v * k)} closed listening={false} {...rest} />;
+}
+
+/** Cadeado âmbar de 16 px no canto do token (prancha 37). */
+function LockBadge({ x, y, px }: { x: number; y: number; px: number }) {
+  return (
+    <Group x={x} y={y} scaleX={px} scaleY={px} listening={false}>
+      <Circle radius={8.5} fill={TURN} stroke={BG} strokeWidth={1.5} />
+      <Shape
+        sceneFunc={(ctx, shape) => {
+          ctx.beginPath();
+          ctx.rect(-3.2, -0.5, 6.4, 5);
+          ctx.moveTo(-2, -0.5);
+          ctx.lineTo(-2, -2.2);
+          ctx.arc(0, -2.2, 2, Math.PI, 0);
+          ctx.lineTo(2, -0.5);
+          ctx.fillStrokeShape(shape);
+        }}
+        fill={BG}
+        stroke={BG}
+        strokeWidth={1.2}
+        lineJoin="round"
+      />
+    </Group>
+  );
 }
 
 /** Sem escolha do mestre: jogador = círculo, NPC (sem dono) = hexágono; oculto = traço magenta. */
@@ -87,6 +140,9 @@ export function TokenShape({
   draggable,
   turn,
   selected,
+  lockedMine = false,
+  showLock = false,
+  onLockedTry,
   onSelect,
   onPick,
   onOpen,
@@ -94,7 +150,15 @@ export function TokenShape({
 }: Props) {
   const { image, failed } = useImageState(token.imageUrl);
   const [hover, setHover] = useState(false);
+  const [pulse, setPulse] = useState(false);
   const lastEmit = useRef(0);
+  const group = useRef<Konva.Group>(null);
+  const pulseTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // O arrasto que o mestre travou no meio volta para o lugar (o servidor também recusa o final).
+  const draggableRef = useRef(draggable);
+  useEffect(() => {
+    draggableRef.current = draggable;
+  });
   const r = Math.max(token.size * gridPx * RADIUS_PER_SQUARE, MIN_RADIUS_PX / scale);
   const px = 1 / scale;
   // Derrotado (prancha 16): hostil com HP zero cai sozinho, NPC aliado só pelo mestre; o servidor decide.
@@ -143,16 +207,44 @@ export function TokenShape({
           ? [5 * px, 3 * px]
           : undefined,
   };
-  const ringR = r + HOSTILE_RING_GAP * px;
+  const ringGap = HOSTILE_RING_GAP * px;
+  const ringR = r + ringGap;
+  /** Meia largura do quadro de seleção: a forma, ou o anel hostil, mais 4 px. */
+  const frame = (token.hostile ? reach(pts, r) * (ringR / r) : reach(pts, r)) + 4 * px;
+  const top = pts ? Math.min(...pts.filter((_, i) => i % 2 === 1)) : -r;
+
+  /** Tentou arrastar o token travado: tremida de 3 px, anel âmbar tracejado e o balão do mapa. */
+  function tryLocked(): void {
+    const node = group.current;
+    if (!node) return;
+    const origin = node.x();
+    [3, -3, 2, -2, 0].forEach((dx, i) =>
+      setTimeout(() => group.current?.x(origin + dx / scale), i * 45),
+    );
+    setPulse(true);
+    clearTimeout(pulseTimer.current);
+    pulseTimer.current = setTimeout(() => setPulse(false), 1400);
+    const at = node.getAbsolutePosition();
+    onLockedTry?.({ x: at.x, y: at.y - r * scale });
+  }
 
   return (
     <Group
+      ref={group}
       name="token"
       x={token.x}
       y={token.y}
       draggable={canDrag}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
+      onMouseEnter={(e) => {
+        setHover(true);
+        if (lockedMine) e.target.getStage()!.container().style.cursor = "not-allowed";
+      }}
+      onMouseLeave={(e) => {
+        setHover(false);
+        if (lockedMine) e.target.getStage()!.container().style.cursor = "";
+      }}
+      onMouseDown={lockedMine ? tryLocked : undefined}
+      onTouchStart={lockedMine ? tryLocked : undefined}
       onClick={onPick ?? onSelect}
       onTap={onPick ?? onSelect}
       onDblClick={onOpen}
@@ -167,6 +259,10 @@ export function TokenShape({
         }
       }}
       onDragEnd={(e) => {
+        if (!draggableRef.current) {
+          e.target.position({ x: token.x, y: token.y });
+          return;
+        }
         const pos = place(e.target, (e.evt as MouseEvent).shiftKey === true);
         onMove({ id: token.id, x: pos.x, y: pos.y, final: true });
       }}
@@ -174,34 +270,46 @@ export function TokenShape({
       {/* Área de toque: no mínimo 44 px em volta do token */}
       <Circle radius={Math.max(r, MIN_TOUCH_PX / 2 / scale)} fill="rgba(0,0,0,0.001)" />
       {token.hostile && hover && canDrag && (
-        <Circle
-          radius={ringR + 4 * px}
+        <Ring
+          pts={pts}
+          r={r}
+          gap={ringGap + 4 * px}
           stroke={DANGER}
           strokeWidth={8 * px}
           opacity={0.35}
-          listening={false}
         />
       )}
       {token.hostile && (
-        <Circle
-          radius={ringR}
+        <Ring
+          pts={pts}
+          r={r}
+          gap={ringGap}
           stroke={defeated ? TEXT_DIM : DANGER}
           strokeWidth={2 * px}
           dash={defeated ? [4 * px, 3 * px] : undefined}
-          listening={false}
+        />
+      )}
+      {pulse && (
+        <Ring
+          pts={pts}
+          r={r}
+          gap={ringGap + 6 * px}
+          stroke={TURN}
+          strokeWidth={2 * px}
+          dash={[5 * px, 3 * px]}
         />
       )}
       {turn && (
         <>
-          <Circle radius={r + 8 * px} stroke={TURN} strokeWidth={3 * px} listening={false} />
+          <Ring pts={pts} r={r} gap={8 * px} stroke={TURN} strokeWidth={3 * px} />
           <Line
             points={[
               -7 * px,
-              -(r + 8 * px) - 14 * px,
+              top * ((r + 8 * px) / r) - 14 * px,
               7 * px,
-              -(r + 8 * px) - 14 * px,
+              top * ((r + 8 * px) / r) - 14 * px,
               0,
-              -(r + 8 * px) - 5 * px,
+              top * ((r + 8 * px) / r) - 5 * px,
             ]}
             closed
             fill={TURN}
@@ -290,7 +398,8 @@ export function TokenShape({
       ) : (
         <Circle radius={r} listening={false} {...outline} />
       )}
-      {selected && <Corners r={(token.hostile ? ringR : r) + 4 * px} px={px} />}
+      {selected && <Corners r={frame} px={px} />}
+      {showLock && <LockBadge x={reach(pts, r) * 0.78} y={-reach(pts, r) * 0.78} px={px} />}
       {token.hp && token.hp.max > 0 && (
         <HpBar hp={token.hp} width={Math.max(2 * r, 40 * px)} y={-r - 9 * px} scale={scale} />
       )}

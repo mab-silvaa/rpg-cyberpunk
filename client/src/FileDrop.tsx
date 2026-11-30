@@ -16,8 +16,8 @@ interface Props {
   title: string;
   /** Imagem que já existe (edição); mostra o estado Pronto. */
   currentUrl?: string | null;
-  /** Forma do token para recortar a prévia: círculo (jogador) ou hexágono (NPC). */
-  shape?: "circle" | "hex";
+  /** Forma do token para recortar a prévia (prancha 40). */
+  shape?: "circle" | "hexagon" | "square" | "diamond" | "triangle";
   disabled?: boolean;
   /** Por que está desativado. */
   disabledText?: string;

@@ -14,10 +14,8 @@ import {
   Text,
 } from "react-konva";
 import {
-  FOG_BRUSH_MAX,
-  FOG_BRUSH_MIN,
   FOG_MAX_BRUSH_POINTS,
-  formatMeasure,
+  formatMeasureIn,
   measureLine,
   type FogMode,
   type FogShapeInput,
@@ -31,6 +29,7 @@ import {
   type PresenceUser,
   type RulerLine,
   type RulerState,
+  type RulerUnit,
   type SceneView,
   type TokenMove,
   type TokenView,
@@ -52,6 +51,7 @@ import { fitView, zoomAt, zoomBy, type View } from "./view";
 import { Icon, type IconName } from "./icons";
 import { Button, IconButton, ToolButton } from "./ui";
 import { Thumb } from "./TokenCard";
+import { ToolPopover, clampSize, useToolSettings, type PopoverTool } from "./ToolPopover";
 
 const DEFAULT_MAP = { width: 2000, height: 1400 };
 const RULER_EMIT_INTERVAL_MS = 50;
@@ -115,6 +115,8 @@ interface Wheel {
   block: WheelBlock;
   /** Item escolhido pelo teclado (setas ou 1 a 5): ganha o contorno de foco (prancha 20). */
   keyboard?: boolean;
+  /** Quando abriu: um clique rápido sem escolher nada manda o ping de um clique da ferramenta. */
+  openedAt: number;
 }
 
 const POPOVER_WIDTH = 300;
@@ -275,6 +277,32 @@ interface Props {
   pointers?: PointerProps;
   /** Pedido de fora para centralizar o mapa num ponto (histórico: "Ir ao ponto"). `n` muda a cada pedido. */
   focusPoint?: { x: number; y: number; n: number } | null;
+  /** "Jogadores movem tokens" está ligado? Desligado, o jogador não arrasta e vê o cadeado (prancha 37). */
+  playersMove?: boolean;
+  /** Um token começou ou terminou de ser arrastado (o aviso de trava muda de texto no meio do arrasto). */
+  onDragActive?: (on: boolean) => void;
+  /** O mestre escondeu o mapa: o jogador vê a tela "preparando" no lugar da cena. */
+  preparing?: boolean;
+  /** O mestre mudou a suavidade da borda da névoa desta cena (em quadrados do grid). */
+  onFogBlur?: (blur: number) => void;
+}
+
+/** Balão do mapa quando o jogador tenta mover o token com os tokens travados (prancha 37). */
+function LockBalloon({ x, y, onDone }: { x: number; y: number; onDone: () => void }) {
+  const done = useRef(onDone);
+  useEffect(() => {
+    done.current = onDone;
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => done.current(), 2200);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div className="lock-balloon" role="status" style={{ left: x, top: y }}>
+      <Icon name="lock" size={14} />
+      <span>Travado pelo mestre</span>
+    </div>
+  );
 }
 
 function RulerShape({
@@ -283,15 +311,17 @@ function RulerShape({
   scale,
   mine,
   prefix,
+  unit,
 }: {
   line: RulerLine;
   scene: SceneView;
   scale: number;
+  unit: RulerUnit;
   /** A sua régua tem brilho cheio; as dos outros ficam a 60%. */
   mine: boolean;
   prefix?: string;
 }) {
-  const text = formatMeasure(measureLine(line, scene.gridPx, scene.metersPerSquare));
+  const text = formatMeasureIn(measureLine(line, scene.gridPx, scene.metersPerSquare), unit);
   return (
     <Group listening={false} opacity={mine ? 1 : 0.6}>
       <Line
@@ -343,6 +373,10 @@ export function MapView({
   tokenPopover,
   pointers,
   focusPoint = null,
+  playersMove = true,
+  onDragActive,
+  preparing = false,
+  onFogBlur,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -351,7 +385,14 @@ export function MapView({
   const tool: Tool = viewOnly ? "mover" : pickedTool;
   const [mine, setMine] = useState<RulerLine | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [brushPx, setBrushPx] = useState<number | null>(null);
+  const [settings, changeSettings] = useToolSettings();
+  // Popover de configurações da ferramenta (prancha 43), aberto pelo segundo clique nela.
+  const [popover, setPopover] = useState<{ tool: PopoverTool; top: number; tip: number } | null>(
+    null,
+  );
+  const [brushCursor, setBrushCursor] = useState<{ x: number; y: number } | null>(null);
+  const [pingArmed, setPingArmed] = useState(false);
+  const [lockTry, setLockTry] = useState<{ x: number; y: number; n: number } | null>(null);
   const lastEmit = useRef(0);
 
   // "Tentar" (erro do mapa no celular) pede a imagem de novo.
@@ -450,13 +491,87 @@ export function MapView({
 
   const fogOn = isGm && !viewOnly && fog?.enabled === true;
   const fogTool = fogOn ? fogToolInfo(tool) : null;
-  const brushSize = Math.min(
-    FOG_BRUSH_MAX,
-    Math.max(FOG_BRUSH_MIN, brushPx ?? scene?.gridPx ?? 70),
-  );
+  const brushPx = tool === "pincel-cobrir" ? settings.coverPx : settings.revealPx;
+  const brushSize = clampSize(brushPx ?? scene?.gridPx ?? 70);
+  const setBrushSize = (px: number) =>
+    changeSettings(
+      tool === "pincel-cobrir" ? { coverPx: clampSize(px) } : { revealPx: clampSize(px) },
+    );
 
   // Mover: o mapa e os tokens arrastam. Com régua ou fog, o arrasto desenha.
   const panning = tool !== "regua" && !fogTool;
+
+  // ---------- Popover de configurações da ferramenta (prancha 43) ----------
+  const popTool = (t: Tool): PopoverTool | null =>
+    t === "regua" || t === "pincel-revelar" || t === "pincel-cobrir"
+      ? t
+      : t === "mover"
+        ? null
+        : "retangulo";
+  const activePop: PopoverTool | null = pingArmed ? "ping" : popTool(tool);
+  // Trocar de ferramenta fecha o popover da anterior.
+  const [popFor, setPopFor] = useState(activePop);
+  if (popFor !== activePop) {
+    setPopFor(activePop);
+    setPopover(null);
+  }
+  const popoverOpen = popover !== null;
+  useEffect(() => {
+    if (!popoverOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const el = e.target instanceof Element ? e.target : null;
+      if (el?.closest(".tool-pop, .map-tools")) return;
+      setPopover(null);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [popoverOpen]);
+  const anchorPopover = (el: HTMLElement) => {
+    const wrap = wrapRef.current?.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const centre = r.top - (wrap?.top ?? 0) + r.height / 2;
+    const top = Math.max(12, Math.min(centre - 40, size.height - 330));
+    return { top, tip: Math.max(12, centre - top - 6) };
+  };
+  const clickTool = (t: Tool, el: HTMLElement) => {
+    const pt = popTool(t);
+    if (tool === t && !pingArmed && pt) {
+      setPopover((p) => (p ? null : { tool: pt, ...anchorPopover(el) }));
+      return;
+    }
+    setTool(t);
+    setPingArmed(false);
+    setPopover(null);
+  };
+  const clickPing = (el: HTMLElement) => {
+    if (pingArmed) setPopover((p) => (p ? null : { tool: "ping", ...anchorPopover(el) }));
+    else {
+      setPingArmed(true);
+      setPopover(null);
+    }
+  };
+
+  // Pincel: [ e ] mudam o tamanho; Shift + rolar também.
+  const brushActive = fogTool?.kind === "brush";
+  useEffect(() => {
+    if (!brushActive) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "[" && e.key !== "]") return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)))
+        return;
+      e.preventDefault();
+      setBrushSize(
+        e.key === "]"
+          ? Math.max(brushSize + 1, Math.round(brushSize * 1.15))
+          : Math.min(brushSize - 1, Math.round(brushSize / 1.15)),
+      );
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brushActive, brushSize, tool]);
 
   // Altura real do cartão ancorado, medida depois de desenhar, para decidir acima ou abaixo.
   const popRef = useRef<HTMLDivElement>(null);
@@ -487,7 +602,6 @@ export function MapView({
   const [wheel, setWheel] = useState<Wheel | null>(null);
   const wheelRef = useRef<Wheel | null>(null);
   wheelRef.current = wheel;
-  const [pingArmed, setPingArmed] = useState(false);
   const cooldownUntil = useRef(0);
   const lastMouse = useRef<{ x: number; y: number } | null>(null);
   const lastCursorEmit = useRef(0);
@@ -535,6 +649,7 @@ export function MapView({
       selected: null,
       sent: null,
       block: blockNow(),
+      openedAt: Date.now(),
     };
     stageRef.current?.stopDrag();
     setWheel(next);
@@ -551,8 +666,10 @@ export function MapView({
     const w = wheelRef.current;
     if (!w) return;
     if (w.block?.kind === "offline") return; // fecha sozinha em 2 s
-    if (!w.selected || w.block) return closeWheel();
-    const kind = w.selected;
+    // Clique rápido, sem arrastar até um item: vale o ping de um clique escolhido no popover do Ping.
+    const quick = w.by === "button" && !w.selected && !w.block && Date.now() - w.openedAt < 300;
+    if ((!w.selected && !quick) || w.block) return closeWheel();
+    const kind = w.selected ?? settings.pingKind;
     cooldownUntil.current = Date.now() + PING_COOLDOWN_MS;
     setWheel({ ...w, sent: kind });
     setPingArmed(false);
@@ -697,6 +814,8 @@ export function MapView({
     if (e.pointerType === "touch") return;
     const at = local(e.clientX, e.clientY);
     lastMouse.current = at;
+    const overUi = e.target instanceof Element && e.target.closest(".tool-pop, .map-tools");
+    if (fogTool?.kind === "brush" && !overUi) setBrushCursor(at);
     if (wheelRef.current && !wheelRef.current.touch) return moveWheel(at.x, at.y);
     if (!showCursor) return;
     const now = Date.now();
@@ -713,6 +832,7 @@ export function MapView({
   const onWrapPointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "touch") return;
     lastMouse.current = null;
+    setBrushCursor(null);
     setSelfGhost(null);
     if (showCursor) pointers.onCursorHide();
   };
@@ -807,6 +927,15 @@ export function MapView({
     onRuler(null);
   }, [mine, onRuler, draft, onFogShape, brushSize, view.scale]);
 
+  if (!scene && preparing) {
+    return (
+      <div className="map-empty preparing" role="status">
+        <Icon name="eyeoff" size={32} />
+        <strong>O mestre está preparando o mapa</strong>
+        <span>Assim que ele mostrar, a cena aparece aqui.</span>
+      </div>
+    );
+  }
   if (!scene) {
     return (
       <div className="map-empty">
@@ -937,8 +1066,14 @@ export function MapView({
           onWheel={(e) => {
             e.evt.preventDefault();
             const stage = e.target.getStage()!;
+            const dy = e.evt.deltaY || e.evt.deltaX;
+            // Shift + rolar com o pincel muda o tamanho dele, não o zoom.
+            if (e.evt.shiftKey && fogTool?.kind === "brush") {
+              setBrushSize(Math.round(dy < 0 ? brushSize * 1.1 + 1 : brushSize / 1.1 - 1));
+              return;
+            }
             const p = stage.getPointerPosition();
-            if (p) setView((v) => zoomAt(v, p, e.evt.deltaY < 0 ? 1 : -1));
+            if (p) setView((v) => zoomAt(v, p, dy < 0 ? 1 : -1));
           }}
           onClick={(e) => {
             if (!e.target.findAncestor(".token", true)) {
@@ -963,7 +1098,10 @@ export function MapView({
           }}
           onMouseLeave={endRuler}
         >
-          <Layer>
+          <Layer
+            onDragStart={(e) => e.target.name() === "token" && onDragActive?.(true)}
+            onDragEnd={(e) => e.target.name() === "token" && onDragActive?.(false)}
+          >
             <Rect width={map.width} height={map.height} fill={BG} />
             {image && (
               <KonvaImage image={image} width={map.width} height={map.height} listening={false} />
@@ -987,7 +1125,13 @@ export function MapView({
               </>
             )}
             {fog?.enabled && (
-              <FogLayer shapes={fog.shapes} map={map} translucent={isGm} gridPx={scene?.gridPx} />
+              <FogLayer
+                shapes={fog.shapes}
+                map={map}
+                translucent={isGm}
+                gridPx={scene.gridPx}
+                blur={fog.blur}
+              />
             )}
             {[...tokens]
               .sort((a, b) => {
@@ -1008,7 +1152,12 @@ export function MapView({
                   gridPx={scene.gridPx}
                   map={map}
                   scale={view.scale}
-                  draggable={!viewOnly && panning && (isGm || token.ownerId === selfId)}
+                  draggable={
+                    !viewOnly && panning && (isGm || (playersMove && token.ownerId === selfId))
+                  }
+                  lockedMine={!viewOnly && !isGm && !playersMove && token.ownerId === selfId}
+                  showLock={!playersMove && token.ownerId !== null}
+                  onLockedTry={(at) => setLockTry({ ...at, n: Date.now() })}
                   turn={turnTokenId === token.id}
                   selected={
                     selectedTokenId === token.id || (openStack !== null && stackHover === token.id)
@@ -1059,10 +1208,19 @@ export function MapView({
                 scene={scene}
                 scale={view.scale}
                 mine={false}
+                unit={settings.rulerUnit}
                 prefix={r.name}
               />
             ))}
-            {mine && <RulerShape line={mine} scene={scene} scale={view.scale} mine />}
+            {mine && (
+              <RulerShape
+                line={mine}
+                scene={scene}
+                scale={view.scale}
+                unit={settings.rulerUnit}
+                mine
+              />
+            )}
           </Layer>
         </Stage>
       )}
@@ -1106,21 +1264,21 @@ export function MapView({
             <ToolButton
               icon="move"
               label="Mover"
-              pressed={tool === "mover"}
-              onClick={() => setTool("mover")}
+              pressed={tool === "mover" && !pingArmed}
+              onClick={(e) => clickTool("mover", e.currentTarget)}
             />
             <ToolButton
               icon="ruler"
-              label="Régua"
+              label="Régua (clique de novo para as configurações)"
               pressed={tool === "regua"}
-              onClick={() => setTool("regua")}
+              onClick={(e) => clickTool("regua", e.currentTarget)}
             />
             {pointerOn && (
               <ToolButton
                 icon="pin"
                 label="Ping (Alt + clique no mapa, ou segure a tecla de ping)"
                 pressed={pingArmed}
-                onClick={() => setPingArmed((on) => !on)}
+                onClick={(e) => clickPing(e.currentTarget)}
               />
             )}
             {fogOn && (
@@ -1133,24 +1291,50 @@ export function MapView({
                     icon={icon}
                     label={label}
                     pressed={tool === t}
-                    onClick={() => setTool(t)}
+                    onClick={(e) => clickTool(t, e.currentTarget)}
                   />
                 ))}
-                <div className="brush">
-                  <input
-                    type="number"
-                    aria-label="Tamanho do pincel (px)"
-                    title="Tamanho do pincel (px)"
-                    min={FOG_BRUSH_MIN}
-                    max={FOG_BRUSH_MAX}
-                    value={brushSize}
-                    onChange={(e) => setBrushPx(Number(e.target.value))}
-                  />
-                </div>
               </>
             )}
           </div>
         </div>
+      )}
+      {!viewOnly && popover && scene && (
+        <ToolPopover
+          tool={popover.tool}
+          settings={{
+            ...settings,
+            rectMode: tool === "ret-cobrir" ? "cover" : "reveal",
+          }}
+          onSettings={(patch) => {
+            if (patch.rectMode) {
+              setTool(patch.rectMode === "cover" ? "ret-cobrir" : "ret-revelar");
+              delete patch.rectMode;
+            }
+            if (Object.keys(patch).length) changeSettings(patch);
+          }}
+          gridPx={scene.gridPx}
+          metersPerSquare={scene.metersPerSquare}
+          blur={fog?.blur ?? 0}
+          onBlur={(blur) => onFogBlur?.(blur)}
+          onClose={() => setPopover(null)}
+          style={{ top: popover.top, tipTop: popover.tip }}
+        />
+      )}
+      {!viewOnly && brushActive && (popover || brushCursor) && (
+        <span
+          className={`brush-preview${fogTool?.mode === "cover" ? " cover" : ""}`}
+          aria-hidden="true"
+          style={{
+            width: brushSize * view.scale,
+            height: brushSize * view.scale,
+            left: popover ? size.width / 2 : brushCursor!.x,
+            top: popover ? size.height / 2 : brushCursor!.y,
+          }}
+        />
+      )}
+      {lockTry && (
+        <LockBalloon key={lockTry.n} x={lockTry.x} y={lockTry.y} onDone={() => setLockTry(null)} />
       )}
       {viewOnly ? (
         <>

@@ -5,6 +5,7 @@ import {
   FOG_BRUSH_MIN,
   FOG_MAX_BRUSH_POINTS,
   FOG_MAX_SHAPES,
+  isFogBlur,
   type ApiError,
   type FogMode,
   type FogShape,
@@ -73,8 +74,9 @@ export class Fog {
   state(sceneId: number): FogState | null {
     const cached = this.cache.get(sceneId);
     if (cached) return cached;
-    const scene = this.db.prepare("SELECT fog_enabled FROM scenes WHERE id = ?").get(sceneId) as
-      { fog_enabled: number } | undefined;
+    const scene = this.db
+      .prepare("SELECT fog_enabled, fog_blur FROM scenes WHERE id = ?")
+      .get(sceneId) as { fog_enabled: number; fog_blur: number } | undefined;
     if (!scene) return null;
     const rows = this.db
       .prepare("SELECT id, mode, shape FROM fog_shapes WHERE scene_id = ? ORDER BY id")
@@ -82,6 +84,7 @@ export class Fog {
     const state: FogState = {
       sceneId,
       enabled: scene.fog_enabled === 1,
+      blur: scene.fog_blur,
       shapes: rows.map(toShape),
     };
     this.cache.set(sceneId, state);
@@ -98,6 +101,13 @@ export class Fog {
   setEnabled(sceneId: number, enabled: boolean): FogState | null {
     if (!this.state(sceneId)) return null;
     this.db.prepare("UPDATE scenes SET fog_enabled = ? WHERE id = ?").run(enabled ? 1 : 0, sceneId);
+    this.cache.delete(sceneId);
+    return this.state(sceneId);
+  }
+
+  setBlur(sceneId: number, blur: number): FogState | null {
+    if (!this.state(sceneId)) return null;
+    this.db.prepare("UPDATE scenes SET fog_blur = ? WHERE id = ?").run(blur, sceneId);
     this.cache.delete(sceneId);
     return this.state(sceneId);
   }
@@ -190,9 +200,21 @@ export function registerFogRoutes(deps: {
   });
 
   app.patch("/api/scenes/:id/fog", requireGm, (req, res) => {
-    const enabled = (req.body as { enabled?: unknown } | undefined)?.enabled;
-    if (typeof enabled !== "boolean") return fail(res, 400, "enabled deve ser verdadeiro ou falso");
-    done(res, fog.setEnabled(Number(req.params.id), enabled));
+    const { enabled, blur } = (req.body ?? {}) as { enabled?: unknown; blur?: unknown };
+    if (enabled === undefined && blur === undefined) {
+      return fail(res, 400, "Diga se a fog fica ligada ou a suavidade da borda");
+    }
+    if (enabled !== undefined && typeof enabled !== "boolean") {
+      return fail(res, 400, "enabled deve ser verdadeiro ou falso");
+    }
+    if (blur !== undefined && !isFogBlur(blur)) {
+      return fail(res, 400, "A suavidade da borda deve ser 0, 0,25, 0,5, 1 ou 2 quadrados");
+    }
+    const sceneId = Number(req.params.id);
+    let state = fog.state(sceneId);
+    if (typeof enabled === "boolean") state = fog.setEnabled(sceneId, enabled);
+    if (typeof blur === "number") state = fog.setBlur(sceneId, blur);
+    done(res, state);
   });
 
   app.post("/api/scenes/:id/fog/shapes", requireGm, (req, res) => {

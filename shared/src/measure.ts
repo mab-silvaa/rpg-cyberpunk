@@ -19,3 +19,13 @@ export function formatMeasure({ squares, meters }: Measure): string {
   const unit = Math.round(squares * 10) / 10 === 1 ? "quadrado" : "quadrados";
   return `${formatNumber(squares)} ${unit} · ${formatNumber(meters)} m`;
 }
+
+/** Unidade da régua (prancha 43): metros ou casas (quadrados do grid). */
+export type RulerUnit = "m" | "casas";
+
+/** Só a unidade escolhida. Ex.: "7 m" ou "3,5 casas". */
+export function formatMeasureIn({ squares, meters }: Measure, unit: RulerUnit): string {
+  if (unit === "m") return `${formatNumber(meters)} m`;
+  const word = Math.round(squares * 10) / 10 === 1 ? "casa" : "casas";
+  return `${formatNumber(squares)} ${word}`;
+}
