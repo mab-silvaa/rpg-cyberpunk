@@ -4,6 +4,8 @@ import type {
   InitiativeView,
   Note,
   NoteInput,
+  PlayerNote,
+  PlayerNoteInput,
   CharacterView,
   FogShapeInput,
   FogState,
@@ -125,6 +127,13 @@ export const api = {
   createNote: (input: NoteInput) => request<Note>("POST", "/api/notes", input),
   updateNote: (id: number, input: NoteInput) => request<Note>("PATCH", `/api/notes/${id}`, input),
   deleteNote: (id: number) => request<void>("DELETE", `/api/notes/${id}`),
+  /** Notas dos jogadores: as minhas e as compartilhadas (o servidor nunca manda a privada de outro). */
+  playerNotes: () => request<PlayerNote[]>("GET", "/api/player-notes"),
+  createPlayerNote: (input: PlayerNoteInput) =>
+    request<PlayerNote>("POST", "/api/player-notes", input),
+  updatePlayerNote: (id: number, input: PlayerNoteInput) =>
+    request<PlayerNote>("PATCH", `/api/player-notes/${id}`, input),
+  deletePlayerNote: (id: number) => request<void>("DELETE", `/api/player-notes/${id}`),
   skills: () => request<SkillCatalogEntry[]>("GET", "/api/skills"),
   createSkill: (input: SkillCatalogInput) =>
     request<SkillCatalogEntry>("POST", "/api/skills", input),

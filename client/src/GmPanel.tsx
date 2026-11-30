@@ -21,6 +21,7 @@ import { type Dice } from "./DicePanel";
 import { FogPanel } from "./FogPanel";
 import { InitiativeControls } from "./InitiativePanel";
 import { NotesPanel } from "./NotesPanel";
+import { SharedPlayerNotes } from "./playerNotes";
 import { SkillsPanel } from "./SkillsPanel";
 import { NpcPanel } from "./NpcPanel";
 import { PlayersPanel } from "./PlayersPanel";
@@ -165,7 +166,12 @@ export function GmPanel(props: Props) {
         {tab === "combate" && (
           <InitiativeControls initiative={props.initiative} sceneTokens={props.tokens} />
         )}
-        {tab === "notas" && <NotesPanel />}
+        {tab === "notas" && (
+          <>
+            <NotesPanel />
+            <SharedPlayerNotes />
+          </>
+        )}
         {tab === "mesa" && (
           <PlayersPanel
             self={self}

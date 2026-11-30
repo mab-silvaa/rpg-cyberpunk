@@ -986,7 +986,9 @@ export function MapView({
                 />
               </>
             )}
-            {fog?.enabled && <FogLayer shapes={fog.shapes} map={map} translucent={isGm} />}
+            {fog?.enabled && (
+              <FogLayer shapes={fog.shapes} map={map} translucent={isGm} gridPx={scene?.gridPx} />
+            )}
             {[...tokens]
               .sort((a, b) => {
                 // Embaixo os derrotados; em cima o selecionado e, por último, o da vez (prancha 25).

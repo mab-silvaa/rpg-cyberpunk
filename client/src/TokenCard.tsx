@@ -261,6 +261,9 @@ export function TokenCard({
   const sp = (isGm || (!token.hostile && isPlayerToken)) && !token.defeated ? token.sp : null;
   const canOpenSheet = token.characterId !== null && (isGm || mine);
   const showNote = isGm && onSaveNote && token.ownerId === null;
+  // Nome comprido ("Guarda Corporativo Sênior da Arasaka") não cabe na coluna estreita do cartão
+  // solto: a fonte e a foto diminuem para nenhuma palavra ser cortada no meio.
+  const longName = Array.from(token.name).length > 14;
 
   return (
     <div
@@ -272,9 +275,14 @@ export function TokenCard({
       <Card className="token-card-in">
         {!popover && <div className="token-card-grab" aria-hidden="true" />}
         <div className="token-card-head">
-          <Thumb token={token} size={popover ? 96 : 48} />
+          <Thumb token={token} size={popover ? (longName ? 72 : 96) : 48} />
           <div className="token-card-id">
-            <h2 className="token-card-name">{token.name}</h2>
+            <h2
+              className={longName ? "token-card-name long" : "token-card-name"}
+              title={token.name}
+            >
+              {token.name}
+            </h2>
             <div className="token-card-badges">
               {token.defeated && <Badge tone="danger">Derrotado</Badge>}
               {mine && <Badge tone="accent">Você</Badge>}
@@ -316,7 +324,9 @@ export function TokenCard({
           <p className="details">
             {mine
               ? "Este token ainda não tem ficha."
-              : "Este token não tem ficha. O mestre pode criar uma."}
+              : isGm
+                ? "Este token não tem ficha. Crie uma na aba Fichas."
+                : "Este token não tem ficha."}
           </p>
         )}
         {popover && (

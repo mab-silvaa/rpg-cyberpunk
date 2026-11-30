@@ -52,6 +52,7 @@ import {
 } from "./characters.js";
 import { Initiative, registerInitiativeRoutes } from "./initiative.js";
 import { Notes, registerNoteRoutes } from "./notes.js";
+import { PlayerNotes, registerPlayerNoteRoutes } from "./playerNotes.js";
 import { SkillCatalog, registerSkillRoutes } from "./skills.js";
 import { registerDiceSocket, Rolls } from "./dice.js";
 import { CombatLog } from "./events.js";
@@ -91,6 +92,7 @@ export function createApp(config: Config, db: Database.Database): AppContext {
   const bigJson = express.json({ limit: "200kb" });
   app.use((req, res, next) =>
     (req.path.startsWith("/api/notes") ||
+      req.path.startsWith("/api/player-notes") ||
       req.path.startsWith("/api/characters") ||
       req.path.startsWith("/api/skills")
       ? bigJson
@@ -136,6 +138,7 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     (tokenId) => tokens.byId(tokenId)?.hidden ?? false,
   );
   const notes = new Notes(db);
+  const playerNotes = new PlayerNotes(db);
   const skillCatalog = new SkillCatalog(db);
   const characters = new Characters(db, users, skillCatalog);
   const tokens = new Tokens(db, images, scenes, users, fog);
@@ -379,6 +382,20 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     tokenIdsOf: (id) => tokens.byCharacter(id).map((t) => t.id),
   });
   registerNoteRoutes({ app, notes, requireGm });
+  registerPlayerNoteRoutes({
+    app,
+    notes: playerNotes,
+    requireUser,
+    // Só um aviso, sem texto. Nota privada avisa apenas o dono (nem o mestre fica sabendo).
+    onChanged: (ownerId, audience) => {
+      if (audience === "table") {
+        io.to("players").emit("notes:changed");
+        io.to("gm").emit("notes:changed");
+      } else {
+        io.to(`user:${ownerId}`).emit("notes:changed");
+      }
+    },
+  });
   registerSkillRoutes({
     app,
     catalog: skillCatalog,

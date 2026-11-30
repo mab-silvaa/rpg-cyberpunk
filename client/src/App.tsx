@@ -4,6 +4,7 @@ import { api } from "./api";
 import { Home } from "./Home";
 import { Login } from "./Login";
 import { SheetWindow } from "./SheetWindow";
+import { PlayerNotesProvider } from "./playerNotes";
 import { SkillCatalogProvider } from "./skillCatalog";
 import { ConfirmProvider } from "./ui";
 
@@ -27,7 +28,9 @@ export function App() {
         </SkillCatalogProvider>
       ) : user ? (
         <SkillCatalogProvider isGm={user.isGm}>
-          <Home user={user} onLogout={logout} />
+          <PlayerNotesProvider>
+            <Home user={user} onLogout={logout} />
+          </PlayerNotesProvider>
         </SkillCatalogProvider>
       ) : (
         <Login onLogin={setUser} />

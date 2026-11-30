@@ -203,6 +203,11 @@ export interface ServerToClientEvents {
   "initiative:set": (initiative: InitiativeView) => void;
   /** O catálogo de skills mudou: buscar a lista de novo. */
   "skills:changed": () => void;
+  /**
+   * Alguma nota de jogador mudou: buscar a lista de novo. Não leva conteúdo: o texto só sai
+   * pela API, que confere quem pode ler. Nota privada só avisa o dono.
+   */
+  "notes:changed": () => void;
 }
 
 export type CharacterReply = { ok: true; character: CharacterView } | { ok: false; error: string };
@@ -228,6 +233,7 @@ export * from "./events.js";
 export * from "./character.js";
 export * from "./initiative.js";
 export * from "./notes.js";
+export * from "./noteFormat.js";
 export * from "./markdown.js";
 export * from "./skills.js";
 export * from "./pointers.js";

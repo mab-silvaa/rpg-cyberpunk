@@ -353,6 +353,38 @@ try {
     `jogador deveria receber 403 nas notas (recebeu ${playerNotes.status()})`,
   );
 
+  log(
+    "Notas dos jogadores: popup com ferramentas; a privada não chega ao mestre, a compartilhada sim",
+  );
+  // A ficha das etapas anteriores ainda está aberta sobre a mesa.
+  await player.locator(".sheet-frame-head").getByRole("button", { name: "Fechar" }).click();
+  await player.getByRole("tab", { name: "Notas" }).click();
+  await player.locator(".btn", { hasText: "Nova nota" }).first().click();
+  const noteDialog = player.getByRole("dialog");
+  await noteDialog.waitFor();
+  await player.keyboard.type("Plano secreto");
+  await player.locator("textarea.note-area").click();
+  await player.keyboard.type("so a Ana sabe");
+  await player.keyboard.press("Control+a");
+  await player.getByRole("button", { name: "Lista com marcadores" }).click();
+  check(
+    (await player.locator("textarea.note-area").inputValue()) === "- so a Ana sabe",
+    "ferramenta de lista escreveu a marca no texto",
+  );
+  await noteDialog.getByRole("status").filter({ hasText: /salva/i }).waitFor();
+  const blur = await noteDialog.evaluate((el) =>
+    // eslint-disable-next-line no-undef -- roda dentro do navegador
+    getComputedStyle(el.parentElement).backdropFilter.includes("blur"),
+  );
+  check(blur, "o fundo do popup é desfocado");
+  const privateNotes = await api(gm, "GET", "/api/player-notes");
+  check(privateNotes.length === 0, "mestre não recebe nota privada");
+  await noteDialog.getByRole("button", { name: "Compartilhada", exact: true }).click();
+  await gm.getByRole("tab", { name: "Notas" }).click();
+  await gm.getByRole("button", { name: "Plano secreto", exact: true }).waitFor();
+  await player.keyboard.press("Escape");
+  await noteDialog.waitFor({ state: "detached" });
+
   log("Celular: tela estreita fica em modo só-ver (sem Régua)");
   const phoneCtx = await browser.newContext({ viewport: { width: 390, height: 800 } });
   const phone = await phoneCtx.newPage();
