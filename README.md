@@ -78,19 +78,19 @@ Em desenvolvimento (`npm start`), o servidor também lê o `.env` da raiz. Sem `
 
 ## Scripts
 
-| Comando                          | O que faz                                                             |
-| -------------------------------- | --------------------------------------------------------------------- |
-| `npm start`                      | Desenvolvimento com recarga automática                                |
-| `npm run build`                  | Compila `shared`, `server` e `client`                                 |
-| `npm run start:prod`             | Roda o servidor compilado, que também entrega o front                 |
-| `npm test`                       | Testes do servidor (Vitest)                                           |
-| `npm run setup`                  | Cria `data/` e o `.env` para rodar com Docker                         |
-| `npm run backup`                 | Gera `backups/salandra-backup-DATA.zip` (banco + imagens)             |
-| `npm run restore -- arquivo.zip` | Restaura um backup (`--force` se já houver dados)                     |
-| `npm run e2e`                    | Teste ponta a ponta com dois navegadores (rode `npm run build` antes) |
-| `npm run lint`                   | ESLint                                                                |
-| `npm run typecheck`              | Verificação de tipos nos três pacotes                                 |
-| `npm run format`                 | Prettier (`format:check` só confere)                                  |
+| Comando                          | O que faz                                                                                     |
+| -------------------------------- | --------------------------------------------------------------------------------------------- |
+| `npm start`                      | Desenvolvimento com recarga automática                                                        |
+| `npm run build`                  | Compila `shared`, `server` e `client`                                                         |
+| `npm run start:prod`             | Roda o servidor compilado, que também entrega o front                                         |
+| `npm test`                       | Testes do servidor (Vitest)                                                                   |
+| `npm run setup`                  | Cria `data/` e o `.env` para rodar com Docker                                                 |
+| `npm run backup`                 | Gera `salandra-backup-DATA.zip` (em `backups/`; no Docker, `data/backups/`) (banco + imagens) |
+| `npm run restore -- arquivo.zip` | Restaura um backup (`--force` se já houver dados)                                             |
+| `npm run e2e`                    | Teste ponta a ponta com dois navegadores (rode `npm run build` antes)                         |
+| `npm run lint`                   | ESLint                                                                                        |
+| `npm run typecheck`              | Verificação de tipos nos três pacotes                                                         |
+| `npm run format`                 | Prettier (`format:check` só confere)                                                          |
 
 ## Estrutura
 
@@ -104,7 +104,7 @@ Roteiro para testar com os amigos: [docs/teste-manual.md](docs/teste-manual.md).
 
 ### Autosave (queda de energia)
 
-Com o app rodando, ele salva sozinho um backup completo (banco + imagens) a cada 10 minutos em `backups/auto/`, mas só quando algo mudou. Ao desligar normalmente, faz um último autosave. Mantém os 24 mais recentes e apaga os mais antigos; backups manuais nunca são apagados. O banco grava cada alteração em disco na hora (`synchronous = FULL`), então uma queda de energia perde no máximo a ação em andamento.
+Com o app rodando, ele salva sozinho um backup completo (banco + imagens) a cada 10 minutos em `backups/auto/` (no Docker, `data/backups/auto/`), mas só quando algo mudou. Ao desligar normalmente, faz um último autosave. Mantém os 24 mais recentes e apaga os mais antigos; backups manuais nunca são apagados. O banco grava cada alteração em disco na hora (`synchronous = FULL`), então uma queda de energia perde no máximo a ação em andamento.
 
 Ao subir depois de uma queda, o app confere o banco. Se estiver íntegro, segue normal. Se estiver danificado, ele guarda o arquivo ruim em `data/corrupted-DATA/` e restaura sozinho o backup mais novo que funcionar (autosave ou manual), avisando no log (`docker compose logs app`). Se não houver nenhum backup utilizável, o app não sobe e não altera nada, para você nunca começar com uma mesa vazia sem perceber.
 
@@ -114,12 +114,16 @@ O autosave fica no mesmo disco do app: antes de sessões importantes, faça tamb
 
 ### Backup manual
 
-Faça `npm run backup` antes de cada sessão importante e guarde uma cópia fora do computador. O painel do mestre avisa quando passa de 7 dias sem backup manual. Com Docker, rode no terminal da pasta do projeto: `docker compose exec app node server/dist/cli/backup.js` (o zip aparece em `backups/`).
+Faça `npm run backup` antes de cada sessão importante e guarde uma cópia fora do computador. O painel do mestre avisa quando passa de 7 dias sem backup manual. Com Docker, rode no terminal da pasta do projeto: `docker compose exec app node server/dist/cli/backup.js` (o zip aparece em `data/backups/`).
+
+### "Salvar" dá erro de permissão
+
+No Docker os backups ficam em `data/backups/`, dentro da pasta que o app já grava, então não precisa mexer em permissão. Se mesmo assim falhar, o motivo exato aparece no toast e em `docker compose logs app`.
 
 ### Restaurar à mão
 
-Pare o app (`docker compose down`), rode `npm run restore -- backups/ARQUIVO.zip --force` (um autosave serve também: `backups/auto/salandra-auto-DATA.zip`) e suba de novo. Os dados anteriores nunca são apagados: ficam em `data.before-restore-DATA/`.
+Pare o app (`docker compose down`), rode `npm run restore -- backups/ARQUIVO.zip --force` (no Docker, `data/backups/ARQUIVO.zip`; um autosave serve também: `auto/salandra-auto-DATA.zip`) e suba de novo. Os dados anteriores nunca são apagados: ficam em `data.before-restore-DATA/`.
 
 ## Dados da campanha
 
-`data/`, `data-dev/`, `backups/` e `.env` ficam no `.gitignore` e no `.dockerignore`: nada da campanha vai para o GitHub nem para dentro de imagens Docker.
+`data/` (inclui `data/backups/`), `data-dev/`, `backups/` e `.env` ficam no `.gitignore` e no `.dockerignore`: nada da campanha vai para o GitHub nem para dentro de imagens Docker.

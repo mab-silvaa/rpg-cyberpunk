@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { ApiFailure, api } from "./api";
 import { Icon } from "./icons";
 import { Alert, Badge, Button, IconButton, type ToastOptions } from "./ui";
 
@@ -187,12 +187,16 @@ export function useSave(show: (toast: ToastOptions) => void, active: boolean) {
         ms: 5000,
       });
       timer.current = setTimeout(() => setState("idle"), 3000);
-    } catch {
+    } catch (err) {
       setState("error");
+      // O servidor diz a causa (sem permissão, disco cheio); sem resposta dele, a dica genérica.
       show({
         tone: "danger",
         title: "Não foi possível salvar a mesa",
-        detail: "Nada foi perdido. Tente de novo ou verifique o espaço no computador.",
+        detail:
+          err instanceof ApiFailure && err.status === 500
+            ? `Nada foi perdido. ${err.message}`
+            : "Nada foi perdido. Tente de novo ou verifique o espaço no computador.",
         ms: null,
       });
     } finally {

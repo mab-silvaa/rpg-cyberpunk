@@ -1,4 +1,5 @@
 import { createApp } from "./app.js";
+import { backupDirProblem } from "./backup.js";
 import { startAutosave } from "./autosave.js";
 import { loadConfig } from "./config.js";
 import { defaultMigrationsDir, openDatabase } from "./db.js";
@@ -28,6 +29,9 @@ const autosave = startAutosave({
   keep: config.autosaveKeep,
   log: (m) => console.log(m),
 });
+// Pasta de backups sem permissão faz o "Salvar" e o autosave falharem; avisa já na partida.
+const backupProblem = backupDirProblem(config.backupDir);
+if (backupProblem) console.warn(`ATENÇÃO: ${backupProblem}`);
 if (!config.gmPassword) {
   console.warn("GM_PASSWORD não definida: o login de mestre está desativado. Rode npm run setup.");
 }

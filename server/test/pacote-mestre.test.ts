@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { io as connect, type Socket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -113,6 +114,27 @@ describe("Salvar (backup manual)", () => {
       cookie: gm,
     });
     expect(status.body.lastBackupAt).toBe(res.body.at);
+  });
+});
+
+describe("Salvar com falha", () => {
+  it("devolve 500 com mensagem em português quando a pasta de backups não serve", async () => {
+    const blocker = path.join(os.tmpdir(), `vtt-bloqueio-${process.pid}`);
+    fs.writeFileSync(blocker, "x");
+    const broken = await startServer({ backupDir: path.join(blocker, "backups") });
+    try {
+      const gm = (
+        await api(broken, "POST", "/api/login", {
+          body: { name: "Mestre", gm: true, password: "senha-do-mestre" },
+        })
+      ).cookie!;
+      const res = await api<{ error: string }>(broken, "POST", "/api/backup", { cookie: gm });
+      expect(res.status).toBe(500);
+      expect(res.body.error).toMatch(/Não consegui salvar/);
+    } finally {
+      await broken.stop();
+      fs.rmSync(blocker, { force: true });
+    }
   });
 });
 
