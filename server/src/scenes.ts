@@ -1,6 +1,5 @@
 import type Database from "better-sqlite3";
 import {
-  FOG_BLUR_DEFAULT,
   GRID_PX_MAX,
   GRID_PX_MIN,
   SCENE_NAME_MAX_LENGTH,
@@ -171,8 +170,8 @@ export class Scenes {
       .get() as { p: number };
     const result = this.db
       .prepare(
-        `INSERT INTO scenes (name, image_id, grid_px, meters_per_square, grid_visible, is_active, position, fog_blur)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO scenes (name, image_id, grid_px, meters_per_square, grid_visible, is_active, position)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         input.name,
@@ -182,7 +181,6 @@ export class Scenes {
         input.gridVisible === false ? 0 : 1,
         first.n === 0 ? 1 : 0,
         next.p,
-        FOG_BLUR_DEFAULT,
       );
     return this.byId(Number(result.lastInsertRowid));
   }

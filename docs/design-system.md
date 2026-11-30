@@ -74,7 +74,6 @@ Como usar a lista:
   - Onde: camada de fog do mapa (`FogLayer.tsx`), vista do jogador, vista do mestre (névoa a 55 %) e a prévia "Ver como jogador".
   - Desenhar: o raio do blur (em px ou em quadrados da grade, e se acompanha o zoom), como a borda fica em revelar e cobrir com pincel e com retângulo, cena escura e clara, o contraste mínimo para o mestre enxergar o limite real, se o mestre ajusta o blur (ver item **j**, popover da ferramenta) e a miniatura de cena.
   - Hoje: a névoa tem borda dura (opacidade 1 sem desfoque); a thread de notas e ajustes está acrescentando um blur provisório, para ser substituído pelo valor do Design.
-  - Atualização: o padrão da cena agora é 2 quadrados de suavidade (opções 0, 1, 2 e 3), bem visível na vista do jogador; o desfoque é medido em quadrados do grid, então acompanha o zoom. Falta o Design confirmar o valor.
 
 ### Ferramentas e menus do mapa
 
