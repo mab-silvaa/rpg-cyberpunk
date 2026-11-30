@@ -56,6 +56,17 @@ import { HistoryContext, type HistoryActions } from "./historyContext";
 import { Vital } from "./CharacterSheet";
 import { RenameDialog } from "./Rename";
 import { Alert, Badge, Button, IconButton, MoreMenu, useToast, type MenuItem } from "./ui";
+import {
+  BackupBanner,
+  BarBadges,
+  HiddenMapNotice,
+  LockStrip,
+  MoveSwitchBar,
+  PlayerViewStrip,
+  SaveButton,
+  usePlayersMoveControl,
+  useSave,
+} from "./TableBar";
 
 /** Celular em pé: tela estreita, onde mexer no mapa seria impreciso. */
 function useNarrowScreen(): boolean {
@@ -103,8 +114,10 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   // Só o mestre: mapa escondido dos jogadores, "ver como jogador" e o botão "Salvar".
   const [mapHidden, setMapHidden] = useState(false);
   const [playerView, setPlayerView] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [savedAt, setSavedAt] = useState(0);
+  // Os jogadores podem mover o próprio token? O mestre trava e libera (prancha 37).
+  const [playersMove, setPlayersMove] = useState(true);
+  const playersMoveRef = useRef(true);
+  const draggingRef = useRef(false);
   // Menu lateral minimizado (PC): lembrado neste navegador.
   const [sideCollapsed, setSideCollapsed] = useState(() => {
     try {
@@ -140,6 +153,8 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   const [mutedPings, setMutedPings] = useState<number[]>([]);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const { toast, show } = useToast();
+  /** Avisa o jogador que o mestre travou ou liberou os tokens (prancha 37, seção 03). */
+  const announceMove = useRef<(allowed: boolean) => void>(() => undefined);
   const { refresh: refreshSkills } = useSkillCatalog();
   const { refresh: refreshNotes } = usePlayerNotes();
 
@@ -166,8 +181,17 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       setCharacters(snapshot.characters);
       setInitiative(snapshot.initiative);
       setMapHidden(snapshot.mapHidden);
+      playersMoveRef.current = snapshot.playersMove;
+      setPlayersMove(snapshot.playersMove);
     });
     s.on("map:hidden", setMapHidden);
+    s.on("table:players-move", (allowed) => {
+      const was = playersMoveRef.current;
+      playersMoveRef.current = allowed;
+      setPlayersMove(allowed);
+      // Só o jogador recebe o aviso; o mestre já viu a própria mudança no interruptor.
+      if (was !== allowed) announceMove.current(allowed);
+    });
     s.on("initiative:set", setInitiative);
     s.on("skills:changed", refreshSkills);
     s.on("notes:changed", refreshNotes);
@@ -349,18 +373,40 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     );
   }, [asPlayer, shownTokens, tokens, mapScene, fogs]);
 
-  async function saveNow() {
-    setSaving(true);
-    try {
-      const saved = await api.saveBackup();
-      setSavedAt(Date.now());
-      show(`Salvo: ${saved.file}`);
-    } catch (e) {
-      show(e instanceof Error ? e.message : "Não consegui salvar agora.");
-    } finally {
-      setSaving(false);
-    }
-  }
+  const backup = useSave(show, user.isGm);
+  const moveControl = usePlayersMoveControl(playersMove, (allowed) => {
+    playersMoveRef.current = allowed;
+    setPlayersMove(allowed);
+  });
+  const ownsToken = tokens.some((t) => t.ownerId === user.id);
+  useEffect(() => {
+    announceMove.current = (allowed) => {
+      if (user.isGm || !ownsToken) return;
+      show(
+        allowed
+          ? { title: "O mestre liberou os tokens", ms: 3000 }
+          : {
+              tone: "warn",
+              title: "O mestre travou os tokens",
+              detail: draggingRef.current
+                ? "Seu token voltou para onde estava."
+                : "Você não pode mover o seu agora.",
+              ms: 5000,
+            },
+      );
+    };
+  }, [user.isGm, ownsToken, show]);
+
+  // Esc sai da "Visão do jogador".
+  useEffect(() => {
+    if (!playerView) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("[aria-modal='true']"))
+        setPlayerView(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [playerView]);
 
   async function toggleMapHidden() {
     const next = !mapHidden;
@@ -517,6 +563,14 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
             )
       }
       onMoveToken={sendTokenMove}
+      onFogBlur={(blur) => {
+        if (shown) void api.fogBlur(shown.id, blur).catch(() => undefined);
+      }}
+      playersMove={playersMove}
+      onDragActive={(on) => {
+        draggingRef.current = on;
+      }}
+      preparing={mapHidden && (asPlayer || !user.isGm)}
       pointers={pointerProps}
       focusPoint={focusPoint}
       onRuler={outsideActive ? noRuler : sendRuler}
@@ -528,9 +582,15 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
 
   // PC: só Ficha e Histórico; o estado compartilhado com o celular cai em Ficha.
   const pcTab: PlayerTab = playerTab === "historico" || playerTab === "notas" ? playerTab : "ficha";
+  // "Ver como jogador": as rolagens e os acontecimentos secretos não aparecem (prancha 39).
   const history = useMemo(
-    () => mergeHistory(rolls, events, pointerSettings.pingHistory ? pingLog : []),
-    [rolls, events, pingLog, pointerSettings.pingHistory],
+    () =>
+      mergeHistory(
+        asPlayer ? rolls.filter((r) => !r.secret) : rolls,
+        asPlayer ? events.filter((e) => !e.secret) : events,
+        pointerSettings.pingHistory ? pingLog : [],
+      ),
+    [rolls, events, pingLog, pointerSettings.pingHistory, asPlayer],
   );
   const historyActions = useMemo<HistoryActions>(
     () => ({
@@ -579,6 +639,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
             <MoreMenu label="Menu do usuário" triggerText={user.name} items={userMenu} />
           </header>
           {status === "desconectado" && <Alert tone="danger">Conexão perdida. Reconectando…</Alert>}
+          {!playersMove && ownsToken && <LockStrip />}
           {isMyTurn && (
             <div className="turn-strip" role="status">
               <Icon name="play" size={18} />
@@ -671,33 +732,35 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
           </div>
           {connection}
           <span className="grow" />
-          {user.isGm && mapHidden && (
-            <Badge tone="gm" icon="eyeoff">
-              Mapa escondido
-            </Badge>
-          )}
-          {asPlayer && (
-            <Badge tone="accent" icon="eye">
-              Visão do jogador
-            </Badge>
-          )}
+          {user.isGm && <MoveSwitchBar move={moveControl} />}
           {user.isGm && (
             <>
+              <BarBadges hidden={mapHidden} playerView={asPlayer} />
+              <SaveButton backup={backup} />
               <Button
                 variant="ghost"
                 size="sm"
-                icon="box"
-                disabled={saving}
-                title="Faz um backup agora (o app também salva sozinho a cada 10 minutos)"
-                onClick={() => void saveNow()}
+                icon={playerView ? "eyeoff" : "eye"}
+                aria-pressed={playerView}
+                aria-label={playerView ? "Voltar à visão do mestre" : "Ver como jogador"}
+                title={
+                  playerView ? "Voltar à visão do mestre" : "Ver o mapa como os jogadores veem"
+                }
+                onClick={() => {
+                  setPlayerView((on) => !on);
+                  setSelectedTokenId(null);
+                }}
               >
-                {saving ? "Salvando..." : "Salvar"}
+                <span className="bar-label">
+                  {playerView ? "Visão do mestre" : "Ver como jogador"}
+                </span>
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
                 icon={mapHidden ? "eye" : "eyeoff"}
                 aria-pressed={mapHidden}
+                aria-label={mapHidden ? "Mostrar mapa" : "Esconder mapa"}
                 title={
                   mapHidden
                     ? "Os jogadores não veem o mapa. Clique para mostrar de novo."
@@ -705,19 +768,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
                 }
                 onClick={() => void toggleMapHidden()}
               >
-                {mapHidden ? "Mostrar mapa" : "Esconder mapa"}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon="user"
-                aria-pressed={playerView}
-                onClick={() => {
-                  setPlayerView((on) => !on);
-                  setSelectedTokenId(null);
-                }}
-              >
-                {playerView ? "Visão do mestre" : "Ver como jogador"}
+                <span className="bar-label">{mapHidden ? "Mostrar mapa" : "Esconder mapa"}</span>
               </Button>
             </>
           )}
@@ -776,8 +827,17 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
           </div>
         )}
 
+        {user.isGm && !asPlayer && <BackupBanner backup={backup} />}
+        {!user.isGm && !playersMove && ownsToken && <LockStrip />}
+
         <div className="body">
-          <div className="stage">
+          <div
+            className={`stage${asPlayer ? " view-player" : ""}${user.isGm && mapHidden && !asPlayer ? " map-hidden" : ""}`}
+          >
+            {asPlayer && <PlayerViewStrip onExit={() => setPlayerView(false)} />}
+            {user.isGm && mapHidden && !asPlayer && (
+              <HiddenMapNotice onShow={() => void toggleMapHidden()} />
+            )}
             {map}
             <InitiativeBar initiative={initiative} isGm={user.isGm} />
             {!narrow && <DiceBar dice={dice} isGm={user.isGm} last={lastRoll} />}
@@ -815,7 +875,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
                 onMutePings={mutePing}
                 openSheetId={gmSheetId}
                 onOpenSheet={setGmSheetId}
-                savedAt={savedAt}
+                playersMove={moveControl}
               />
             ) : (
               <>

@@ -202,31 +202,54 @@ type EventLook = {
   detail?: string;
   /** Sublinha da origem (prancha 28): arma, "Ajuste direto", "Origem não registrada"... */
   origin?: string;
+  /** Quem causou a mudança de HP: muda o ícone e o traço do cartão (prancha 38). */
+  variant?: HpVariant;
 };
 
-/** Frase e sublinha de uma mudança de HP conforme quem causou (prancha 28, seção 01). */
-function hpWording(e: CombatEvent, damage: boolean): { title: string; origin: string } {
+type HpVariant = "attack" | "gm" | "self" | "hidden" | "unknown";
+
+/** Frase, sublinha e tipo de quem causou uma mudança de HP (pranchas 28 e 38). */
+function hpWording(
+  e: CombatEvent,
+  damage: boolean,
+): { title: string; origin: string; variant: HpVariant } {
   const who = e.actor ?? "Alguém";
   switch (e.author) {
     case "gm":
-      return { title: `Mestre ajustou o HP de ${who}`, origin: "Ajuste direto, sem rolagem" };
-    case "user":
+      return {
+        title: damage ? `Mestre ajustou o HP de ${who}` : `Mestre curou ${who}`,
+        origin: "Sem rolagem. Ajuste direto na ficha.",
+        variant: "gm",
+      };
+    case "user": {
+      const by = e.authorName ?? "Alguém";
       return damage
-        ? { title: `${e.authorName ?? "Alguém"} causou dano a ${who}`, origin: e.source ?? "" }
-        : { title: `${e.authorName ?? "Alguém"} curou ${who}`, origin: e.source ?? "" };
+        ? {
+            title: `${by} acertou ${who}`,
+            origin: e.source ? `${e.source} · ataque de ${by}` : `ataque de ${by}`,
+            variant: "attack",
+          }
+        : { title: `${by} curou ${who}`, origin: e.source ?? "", variant: "attack" };
+    }
     case "self":
-      return damage
-        ? { title: `${who} se feriu`, origin: e.source ?? "" }
-        : { title: `${who} foi curado`, origin: e.source ?? "" };
+      return {
+        title: damage ? `${who} se feriu` : `${who} foi curado`,
+        origin: e.authorName
+          ? `Ajuste feito pelo dono da ficha (${e.authorName})`
+          : (e.source ?? ""),
+        variant: "self",
+      };
     case "hidden":
       return {
-        title: damage ? `${who} sofreu dano` : `${who} foi curado`,
-        origin: "Origem oculta",
+        title: damage ? `${who} perdeu HP` : `${who} recuperou HP`,
+        origin: "Origem oculta pelo mestre",
+        variant: "hidden",
       };
     default:
       return {
         title: damage ? `${who} sofreu dano` : `${who} foi curado`,
         origin: "Origem não registrada",
+        variant: "unknown",
       };
   }
 }
@@ -241,9 +264,15 @@ export function eventLook(e: CombatEvent): EventLook {
       const max = e.max === null ? "" : `/${e.max}`;
       const damage = to < from;
       const wording = hpWording(e, damage);
+      const byAuthor: Partial<Record<HpVariant, IconName>> = {
+        gm: "shield",
+        self: "user",
+        hidden: "eyeoff",
+      };
       return {
         tone: damage ? "dano" : "cura",
-        icon: damage ? "bolt" : "heart",
+        icon: byAuthor[wording.variant] ?? (damage ? "bolt" : "heart"),
+        variant: wording.variant,
         title: wording.title,
         origin: wording.origin || undefined,
         value: damage ? `−${from - to} HP` : `+${to - from} HP`,
@@ -292,7 +321,9 @@ function HpBar({ event }: { event: CombatEvent }) {
 export function EventCard({ event, compact }: { event: CombatEvent; compact?: boolean }) {
   const look = eventLook(event);
   return (
-    <li className={`evt ${look.tone} ${event.secret ? "secret" : ""} ${compact ? "compact" : ""}`}>
+    <li
+      className={`evt ${look.tone} ${look.variant ? `v-${look.variant}` : ""} ${event.secret ? "secret" : ""} ${compact ? "compact" : ""}`}
+    >
       <span className="evt-ico">
         <Icon name={look.icon} size={compact ? 18 : 22} />
       </span>

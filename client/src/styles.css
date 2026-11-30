@@ -661,7 +661,7 @@ code {
 .scrim {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 60;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1045,21 +1045,6 @@ code {
   margin: 2px 0;
   border: 0;
   background: var(--line-control);
-}
-.map-tools .brush {
-  width: 44px;
-  padding: 2px;
-  text-align: center;
-}
-.map-tools .brush input {
-  width: 100%;
-  height: 32px;
-  border: 1px solid var(--line-control);
-  border-radius: 2px;
-  background: var(--surface-2);
-  color: var(--text);
-  font: 600 12px var(--font-mono);
-  text-align: center;
 }
 .map-zoom {
   position: absolute;
@@ -1731,10 +1716,24 @@ code {
   border: 2px solid var(--bg);
   background: var(--surface-3);
 }
-.token-photo.hex {
+.token-photo.hexagon,
+.token-photo.square,
+.token-photo.diamond,
+.token-photo.triangle {
   border-radius: 0;
-  clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
   border: 0;
+}
+.token-photo.hexagon {
+  clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
+}
+.token-photo.square {
+  clip-path: polygon(5% 5%, 95% 5%, 95% 95%, 5% 95%);
+}
+.token-photo.diamond {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.token-photo.triangle {
+  clip-path: polygon(50% 0, 98% 88%, 2% 88%);
 }
 .token-photo.defeated img {
   filter: grayscale(1) opacity(0.5);
@@ -2066,8 +2065,17 @@ code {
 .drop-preview.circle {
   border-radius: 50%;
 }
-.drop-preview.hex {
+.drop-preview.hexagon {
   clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
+}
+.drop-preview.square {
+  clip-path: polygon(5% 5%, 95% 5%, 95% 95%, 5% 95%);
+}
+.drop-preview.diamond {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.drop-preview.triangle {
+  clip-path: polygon(50% 0, 98% 88%, 2% 88%);
 }
 @media (max-width: 700px) {
   .only-pc {
@@ -4468,6 +4476,841 @@ code {
   .note-tools {
     gap: 0;
   }
+}
+
+/* ======================================================================
+   Pranchas 37 a 43: mesa, token, notas e ferramentas do mapa
+   ====================================================================== */
+
+/* ---------- Barra da mesa: interruptor, salvar, visão do jogador (37 e 39) ---------- */
+.move-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  --c: var(--accent);
+}
+.move-chip.locked {
+  --c: var(--turn);
+}
+.move-chip.error {
+  --c: var(--danger);
+}
+.move-chip > button[role="switch"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+  color: var(--c);
+  font: 600 13px var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.move-chip > button[role="switch"]:disabled {
+  cursor: progress;
+}
+.move-chip > button[role="switch"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.move-chip .switch-track {
+  width: 36px;
+  height: 20px;
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+}
+.move-chip .switch-thumb {
+  width: 14px;
+  height: 14px;
+  background: var(--c);
+}
+.move-chip > button[aria-checked="true"] .switch-thumb {
+  left: 18px;
+}
+.move-chip.locked .switch-thumb {
+  left: 2px;
+}
+
+.lock-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px;
+  border-bottom: 1px solid color-mix(in srgb, var(--turn) 50%, transparent);
+  background: color-mix(in srgb, var(--turn) 12%, var(--surface-1));
+  color: var(--turn);
+  font-size: 13px;
+  font-weight: 600;
+}
+.save-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.save-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  background: var(--turn);
+  pointer-events: none;
+}
+.bar-banner {
+  flex: none;
+  padding: 8px 20px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line);
+}
+.bar-banner .toast-title {
+  display: block;
+  font-weight: 600;
+}
+.bar-banner .toast-detail {
+  display: block;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+@media (max-width: 1500px) {
+  .topbar .bar-label {
+    display: none;
+  }
+}
+@media (max-width: 1260px) {
+  .topbar .move-label {
+    display: none;
+  }
+}
+.toast-title,
+.toast-detail {
+  display: block;
+}
+
+/* Mapa escondido (mestre) e prévia "Ver como jogador" */
+.stage.map-hidden::after,
+.stage.view-player::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  border: 2px dashed var(--gm);
+}
+.stage.view-player::after {
+  border: 2px solid var(--accent);
+}
+.hidden-notice,
+.view-strip {
+  position: absolute;
+  z-index: 6;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100% - 24px);
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--gm);
+  background: rgba(13, 16, 25, 0.94);
+  font-size: 13px;
+}
+.view-strip {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.view-strip-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.view-strip-text span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.hidden-notice svg,
+.view-strip > svg {
+  flex: none;
+}
+.map-empty.preparing {
+  color: var(--text-muted);
+}
+
+/* Trava de tokens no mapa */
+.lock-balloon {
+  position: absolute;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  transform: translate(-50%, calc(-100% - 8px));
+  border: 1px solid var(--turn);
+  background: rgba(13, 16, 25, 0.96);
+  color: var(--turn);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Prévia do tamanho do pincel */
+.brush-preview {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, -50%);
+  border: 1.5px dashed var(--accent);
+  border-radius: 50%;
+  background: rgba(34, 229, 255, 0.1);
+  pointer-events: none;
+}
+.brush-preview.cover {
+  border-color: var(--gm);
+  background: rgba(255, 79, 168, 0.12);
+}
+
+/* ---------- Popover de configurações da ferramenta (43) ---------- */
+.tool-pop {
+  position: absolute;
+  z-index: 9;
+  left: 76px;
+  width: 280px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-control);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.tool-pop.gm {
+  border-color: color-mix(in srgb, var(--gm) 60%, var(--line-control));
+}
+.tool-pop-tip {
+  position: absolute;
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: var(--surface-1);
+  border-left: 1px solid var(--line-control);
+  border-bottom: 1px solid var(--line-control);
+}
+.tool-pop.gm .tool-pop-tip {
+  border-color: color-mix(in srgb, var(--gm) 60%, var(--line-control));
+}
+.tool-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.tool-pop-title {
+  font: 600 13px var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.tool-pop .grow {
+  flex: 1;
+}
+.tool-pop-esc {
+  padding: 1px 6px;
+  border: 1px solid var(--line-control);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font: 600 11px var(--font-mono);
+}
+.tool-pop-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -12px -10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.tool-pop-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px;
+}
+.tool-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tool-section.tight {
+  gap: 6px;
+}
+.tool-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tool-label {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.tool-mono {
+  color: var(--text-muted);
+  font: 500 12px var(--font-mono);
+}
+.tool-size-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tool-hint {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 16px;
+}
+.tool-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tool-quick button {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line-control);
+  background: var(--surface-2);
+  color: var(--text);
+  font: 600 12px var(--font-body);
+  cursor: pointer;
+}
+.tool-quick button[aria-pressed="true"] {
+  border-color: var(--gm);
+  background: rgba(255, 79, 168, 0.16);
+  color: var(--gm);
+}
+.tool-pings {
+  display: flex;
+  gap: 6px;
+}
+.tool-pings button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line-control);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+}
+.tool-pings button[aria-checked="true"] {
+  border-color: var(--accent);
+  background: rgba(34, 229, 255, 0.16);
+  color: var(--accent);
+}
+.px-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line-control);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font: 500 12px var(--font-mono);
+}
+.px-field input {
+  width: 40px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: 600 13px var(--font-mono);
+  text-align: right;
+}
+.px-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(34, 229, 255, 0.2);
+}
+.px-field.error {
+  border-color: var(--danger);
+}
+
+/* Régua logarítmica do pincel: 4 a 2000 px; as marcas são 1, 2, 5, 10 e 40 casas */
+.log-slider {
+  position: relative;
+  flex: none;
+  height: 44px;
+  cursor: pointer;
+  touch-action: none;
+  outline: 0;
+}
+.log-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 14px;
+  height: 4px;
+  background: var(--surface-3);
+}
+.log-fill {
+  position: absolute;
+  left: 0;
+  top: 14px;
+  height: 4px;
+  background: var(--gm);
+}
+.log-tick {
+  position: absolute;
+  top: 20px;
+  width: 1px;
+  height: 6px;
+  background: var(--line-control);
+}
+.log-tick-label {
+  position: absolute;
+  top: 28px;
+  width: 20px;
+  color: var(--text-dim);
+  font: 500 10px var(--font-mono);
+  text-align: center;
+}
+.log-thumb {
+  position: absolute;
+  top: 6px;
+  width: 20px;
+  height: 20px;
+  background: var(--text);
+  border: 2px solid var(--gm);
+}
+.log-slider:focus-visible .log-thumb {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.log-balloon {
+  position: absolute;
+  top: -22px;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  background: var(--surface-3);
+  color: var(--text);
+  font: 600 11px var(--font-mono);
+  pointer-events: none;
+}
+
+/* ---------- Token: seletor de forma, paleta e prévia (40) ---------- */
+.shape-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.shape-head .details {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+.shape-picker {
+  display: flex;
+  gap: 6px;
+}
+.shape-btn {
+  flex: 1;
+  min-width: 0;
+  height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0;
+  border: 1px solid var(--line-control);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font: 600 11px var(--font-body);
+  cursor: pointer;
+}
+.shape-btn[aria-checked="true"] {
+  border-color: var(--accent);
+  background: rgba(34, 229, 255, 0.12);
+  color: var(--text);
+}
+.shape-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.shape-btn:disabled {
+  color: var(--disabled-fg);
+  cursor: not-allowed;
+}
+.swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.swatch-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--bg);
+  border-radius: 0;
+  outline: 0;
+  outline-offset: 2px;
+}
+.swatch-btn[aria-checked="true"] {
+  border: 2px solid var(--text);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.swatch-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.token-preview-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.token-preview {
+  display: block;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+/* ---------- Nota do mestre (38) ---------- */
+.gm-note-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gm-note-meta .details {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.gm-note-count {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+.gm-note-count.near {
+  color: var(--turn);
+}
+.gm-note-count.full {
+  color: var(--danger);
+}
+.gm-note-text {
+  font-style: normal;
+  -webkit-line-clamp: 3;
+  white-space: pre-wrap;
+}
+.gm-note-text.open {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+.gm-note-mark {
+  display: inline-flex;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.note-mark {
+  position: relative;
+  display: inline-flex;
+}
+.note-mark > button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.note-mark-tip {
+  position: absolute;
+  z-index: 12;
+  left: 0;
+  top: calc(100% + 4px);
+  width: 240px;
+  display: none;
+  padding: 8px 10px;
+  border: 1px solid var(--gm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: normal;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  pointer-events: none;
+}
+.note-mark:hover .note-mark-tip,
+.note-mark:focus-within .note-mark-tip {
+  display: -webkit-box;
+}
+
+/* ---------- Histórico: autor do dano (38) ---------- */
+.evt.v-gm {
+  --evt: var(--gm);
+}
+.evt.v-self {
+  --evt: var(--turn);
+}
+.evt.v-hidden {
+  --evt: var(--text-dim);
+  border-left-style: dashed;
+  border-style: dashed;
+  border-left-width: 4px;
+}
+.evt.v-hidden .evt-origin {
+  font-style: italic;
+}
+
+/* ---------- Modal de notas (41) ---------- */
+.note-scrim {
+  background: rgba(7, 8, 13, 0.6);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.note-modal {
+  width: min(760px, 100%);
+  height: min(80vh, 780px);
+  display: flex;
+  background: var(--surface-1);
+  border: 1px solid var(--line-control);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+.note-modal.error {
+  border-color: var(--danger);
+}
+.note-modal-in {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 20px 14px;
+}
+.note-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.note-title-input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: 600 20px/24px var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.note-title-input:hover {
+  border-bottom-color: var(--line-control);
+}
+.note-title-input:focus {
+  border-bottom-color: var(--accent);
+}
+.note-title-input::placeholder {
+  color: var(--text-dim);
+}
+.note-esc {
+  padding: 1px 6px;
+  border: 1px solid var(--line-control);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font: 600 11px var(--font-mono);
+}
+.note-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.note-state.salvando {
+  color: var(--accent);
+}
+.note-state.erro {
+  color: var(--danger);
+}
+.note-privacy-menu {
+  position: relative;
+  flex: none;
+}
+.note-privacy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-control);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font: 600 12px var(--font-body);
+  cursor: pointer;
+}
+.note-privacy-btn.shared {
+  border-color: var(--accent);
+  background: rgba(34, 229, 255, 0.1);
+  color: var(--accent);
+}
+.note-privacy-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.note-privacy-list {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: calc(100% + 4px);
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-2);
+  border: 1px solid var(--line-control);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.note-privacy-list button {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.note-privacy-list button:hover {
+  background: var(--surface-3);
+}
+.note-privacy-list button[aria-checked="true"] {
+  color: var(--accent);
+}
+.note-privacy-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.note-privacy-text span {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.note-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 8px;
+  margin-right: 8px;
+  border-right: 1px solid var(--line);
+}
+.note-tool-group:last-child {
+  border-right: 0;
+  margin-right: 0;
+  padding-right: 0;
+}
+.note-tool {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.note-tool:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+.note-tool[aria-pressed="true"] {
+  border-bottom-color: var(--accent);
+  background: rgba(34, 229, 255, 0.16);
+  color: var(--accent);
+}
+.note-tool:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.note-tool:disabled {
+  color: var(--disabled-fg);
+  cursor: not-allowed;
+}
+.note-tip {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.note-private {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-control);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.note-foot .details {
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  .note-modal {
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  .note-modal-in {
+    padding: 10px 12px 10px;
+  }
+  .note-head {
+    flex-wrap: wrap;
+  }
+  .note-esc,
+  .note-state-text {
+    display: none;
+  }
+  .note-tools {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+  .tool-pop.sheet {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    width: auto;
+  }
+}
+
+.note-area {
+  padding: 12px 14px;
+  border: 1px solid var(--line-control);
+  border-radius: 0;
+  outline: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+.note-area:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(34, 229, 255, 0.2);
+}
+.note-area::placeholder {
+  color: var(--text-dim);
 }
 
 /* ---------- Ficha: topo fixo, faixa de caminho, vitais em linha cheia, Role e Rank (pranchas 33 a 36) ---------- */

@@ -86,3 +86,18 @@ describe("ferramentas de texto das notas", () => {
     expect((plain as { children: unknown[] }).children).toHaveLength(1);
   });
 });
+
+describe("linha divisória", () => {
+  it("entra num bloco com linha em branco antes, para não virar título", () => {
+    const edit = applyFormat("texto", 5, 5, "rule");
+    expect(edit.text).toBe("texto\n\n---\n");
+    expect(edit.start).toBe(edit.text.length);
+    const kinds = parseMarkdown(edit.text).map((b) => b.type);
+    expect(kinds).toEqual(["paragraph", "rule"]);
+  });
+
+  it("numa linha vazia não acrescenta linha em branco extra", () => {
+    const edit = applyFormat("", 0, 0, "rule");
+    expect(edit.text).toBe("---\n");
+  });
+});

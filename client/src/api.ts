@@ -92,6 +92,9 @@ export const api = {
   saveBackup: () => request<BackupSaved>("POST", "/api/backup"),
   setMapHidden: (hidden: boolean) =>
     request<{ hidden: boolean }>("PUT", "/api/map/hidden", { hidden }),
+  /** "Jogadores movem tokens": trava ou libera o movimento dos jogadores (prancha 37). */
+  setPlayersMove: (allowed: boolean) =>
+    request<{ allowed: boolean }>("PUT", "/api/map/players-move", { allowed }),
   backupStatus: () => request<BackupStatus>("GET", "/api/backup-status"),
   tunnel: () => request<TunnelInfo>("GET", "/api/tunnel"),
   scenes: () => request<SceneSummary[]>("GET", "/api/scenes"),
@@ -110,6 +113,9 @@ export const api = {
     request<TokenView>("PATCH", `/api/tokens/${id}/photo`, { imageId }),
   fogEnabled: (sceneId: number, enabled: boolean) =>
     request<FogState>("PATCH", `/api/scenes/${sceneId}/fog`, { enabled }),
+  /** Suavidade da borda da fog, em quadrados do grid (prancha 42). */
+  fogBlur: (sceneId: number, blur: number) =>
+    request<FogState>("PATCH", `/api/scenes/${sceneId}/fog`, { blur }),
   addFogShape: (sceneId: number, shape: FogShapeInput) =>
     request<unknown>("POST", `/api/scenes/${sceneId}/fog/shapes`, shape),
   undoFog: (sceneId: number) =>

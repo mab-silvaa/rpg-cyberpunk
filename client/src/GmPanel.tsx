@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type {
-  BackupStatus,
   CharacterData,
   CharacterReply,
   CharacterView,
@@ -28,7 +27,8 @@ import { PlayersPanel } from "./PlayersPanel";
 import { ScenesPanel } from "./ScenesPanel";
 import { TokensPanel } from "./TokensPanel";
 import { GmSheetsPanel, HistoryPanel, SheetOverlay } from "./Summary";
-import { Alert, Button, ErrorText, Panel, Tabs, type TabItem } from "./ui";
+import { Button, ErrorText, Panel, Tabs, type TabItem } from "./ui";
+import { MoveSwitchRow, type PlayersMove } from "./TableBar";
 import { openSheetWindow } from "./SheetWindow";
 import { useUnseen } from "./useUnseen";
 
@@ -61,8 +61,8 @@ interface Props {
   /** Ficha aberta sobre a mesa (também pelo "Ver ficha" do cartão do token). */
   openSheetId: number | null;
   onOpenSheet: (id: number | null) => void;
-  /** Muda quando o mestre aperta "Salvar": o aviso de backup antigo é conferido de novo. */
-  savedAt?: number;
+  /** "Jogadores movem tokens": o mesmo ajuste da barra, aqui com a explicação completa. */
+  playersMove: PlayersMove;
 }
 
 type GmTab = "cena" | "tokens" | "combate" | "notas" | "mesa" | "fichas" | "skills" | "historico";
@@ -77,22 +77,14 @@ const TABS: TabItem<GmTab>[] = [
   { key: "historico", label: "Histórico", icon: "clock" },
 ];
 
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-const isBackupStale = (at: string | null): boolean => !at || Date.now() - Date.parse(at) > WEEK_MS;
-
 /** Painel do mestre: uma aba por vez, ao lado do mapa. */
 export function GmPanel(props: Props) {
   const { self, tunnel } = props;
   const [tab, setTab] = useState<GmTab>("cena");
-  const [backup, setBackup] = useState<BackupStatus>();
   const { openSheetId, onOpenSheet: setOpenSheetId } = props;
   const [sheetsError, setSheetsError] = useState<string>();
   const unseenRolls = useUnseen(props.history, tab === "historico");
   const openSheet = props.characters.find((c) => c.id === openSheetId);
-
-  useEffect(() => {
-    void api.backupStatus().then(setBackup, () => undefined);
-  }, [props.savedAt]);
 
   return (
     <>
@@ -108,14 +100,6 @@ export function GmPanel(props: Props) {
       <div className="side-scroll" role="tabpanel">
         {tab === "cena" && (
           <>
-            {backup && isBackupStale(backup.lastBackupAt) && (
-              <Alert tone="warn" icon="alert">
-                {backup.lastBackupAt
-                  ? "Faz mais de 7 dias desde o último backup."
-                  : "Você ainda não fez nenhum backup."}{" "}
-                No terminal: <code>npm run backup</code>
-              </Alert>
-            )}
             <ScenesPanel
               scenes={props.scenes}
               onScenes={props.onScenes}
@@ -123,6 +107,9 @@ export function GmPanel(props: Props) {
               onPreview={props.onPreview}
             />
             <FogPanel scene={props.shownScene} fog={props.fog} />
+            <Panel title="Movimento dos tokens" gm>
+              <MoveSwitchRow move={props.playersMove} />
+            </Panel>
             <Panel title="Link para os jogadores" gm>
               {tunnel?.url ? (
                 <div className="actions">

@@ -371,7 +371,7 @@ try {
     (await player.locator("textarea.note-area").inputValue()) === "- so a Ana sabe",
     "ferramenta de lista escreveu a marca no texto",
   );
-  await noteDialog.getByRole("status").filter({ hasText: /salva/i }).waitFor();
+  await noteDialog.getByRole("status").filter({ hasText: /salvo/i }).waitFor();
   const blur = await noteDialog.evaluate((el) =>
     // eslint-disable-next-line no-undef -- roda dentro do navegador
     getComputedStyle(el.parentElement).backdropFilter.includes("blur"),
@@ -379,7 +379,8 @@ try {
   check(blur, "o fundo do popup é desfocado");
   const privateNotes = await api(gm, "GET", "/api/player-notes");
   check(privateNotes.length === 0, "mestre não recebe nota privada");
-  await noteDialog.getByRole("button", { name: "Compartilhada", exact: true }).click();
+  await noteDialog.getByRole("button", { name: "Privada" }).click();
+  await noteDialog.getByRole("menuitemradio", { name: /Compartilhada com o mestre/ }).click();
   await gm.getByRole("tab", { name: "Notas" }).click();
   await gm.getByRole("button", { name: "Plano secreto", exact: true }).waitFor();
   await player.keyboard.press("Escape");

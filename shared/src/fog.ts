@@ -17,10 +17,18 @@ export type FogShapeInput =
   | { kind: "rect"; mode: FogMode; x: number; y: number; w: number; h: number }
   | { kind: "brush"; mode: FogMode; size: number; points: number[] };
 
+/** Suavidade da borda da fog, em quadrados do grid (prancha 42). 0 = corte seco. */
+export const FOG_BLUR_OPTIONS = [0, 0.25, 0.5, 1, 2] as const;
+export const FOG_BLUR_DEFAULT = 0.5;
+export const isFogBlur = (v: unknown): v is number =>
+  typeof v === "number" && (FOG_BLUR_OPTIONS as readonly number[]).includes(v);
+
 export interface FogState {
   sceneId: number;
   /** Com a fog desligada, nada fica coberto. */
   enabled: boolean;
+  /** Raio do desfoque da borda, em quadrados do grid; vale para a cena inteira. */
+  blur: number;
   /** Em ordem: cada forma vale por cima das anteriores. Sem formas, tudo fica coberto. */
   shapes: FogShape[];
 }

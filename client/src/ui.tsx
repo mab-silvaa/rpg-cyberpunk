@@ -705,6 +705,8 @@ interface ConfirmOptions {
   title: string;
   message?: string;
   confirmLabel: string;
+  /** Texto do botão que volta atrás (padrão: "Cancelar"). */
+  cancelLabel?: string;
   /** Ação destrutiva: borda e botão vermelhos. */
   danger?: boolean;
 }
@@ -777,7 +779,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                       className="btn secondary"
                       onClick={() => close(false)}
                     >
-                      Cancelar
+                      {options.cancelLabel ?? "Cancelar"}
                     </button>
                   </span>
                   <Button
@@ -799,19 +801,56 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
 /* ---------- Confirmação rápida (some em 3 s) ---------- */
 
-export function useToast(): { toast: ReactNode; show: (message: string) => void } {
-  const [message, setMessage] = useState<string>();
+/** Aviso rápido (pranchas 37 e 39): título, linha de detalhe, cor e tempo na tela. */
+export interface ToastOptions {
+  tone?: "ok" | "warn" | "danger";
+  title: string;
+  detail?: string;
+  /** Milissegundos na tela; null fica até alguém fechar (erro do "Salvar"). Padrão: 3 s. */
+  ms?: number | null;
+}
+
+export function useToast(): {
+  toast: ReactNode;
+  show: (message: string | ToastOptions) => void;
+  hide: () => void;
+} {
+  const [message, setMessage] = useState<ToastOptions>();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const show = useCallback((text: string) => {
-    setMessage(text);
+  const hide = useCallback(() => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setMessage(undefined), 3000);
+    setMessage(undefined);
+  }, []);
+  const show = useCallback((input: string | ToastOptions) => {
+    const options = typeof input === "string" ? { title: input } : input;
+    setMessage(options);
+    clearTimeout(timer.current);
+    if (options.ms !== null) {
+      timer.current = setTimeout(() => setMessage(undefined), options.ms ?? 3000);
+    }
   }, []);
   const toast = message ? (
     <div className="toast">
-      <Alert tone="ok">{message}</Alert>
+      <Alert
+        tone={message.tone ?? "ok"}
+        icon={message.tone === "warn" ? "lock" : undefined}
+        action={
+          message.ms === null ? (
+            <IconButton icon="x" label="Fechar o aviso" variant="ghost" size="sm" onClick={hide} />
+          ) : undefined
+        }
+      >
+        {message.detail ? (
+          <>
+            <b className="toast-title">{message.title}</b>
+            <span className="toast-detail">{message.detail}</span>
+          </>
+        ) : (
+          message.title
+        )}
+      </Alert>
     </div>
   ) : null;
-  return { toast, show };
+  return { toast, show, hide };
 }

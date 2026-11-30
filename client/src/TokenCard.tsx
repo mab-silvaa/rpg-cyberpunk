@@ -9,7 +9,7 @@ import {
 } from "@vtt/shared";
 import { Vital } from "./CharacterSheet";
 import { Icon } from "./icons";
-import { Badge, Button, Card, IconButton, MoreMenu, type MenuItem } from "./ui";
+import { Badge, Button, Card, IconButton, MoreMenu, useConfirm, type MenuItem } from "./ui";
 
 const CONDITION_LABEL: Record<TokenCondition, string> = {
   standing: "Em pé",
@@ -23,9 +23,19 @@ const CONDITION_LABEL: Record<TokenCondition, string> = {
  * Salvar e Cancelar (Ctrl+Enter salva). O jogador nunca recebe este bloco.
  */
 function GmNote({ value, onSave }: { value: string; onSave: (text: string) => Promise<void> }) {
+  const confirm = useConfirm();
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  const textRef = useRef<HTMLParagraphElement>(null);
+  // "Ver tudo" só aparece quando o texto passa de três linhas.
+  useEffect(() => {
+    const el = textRef.current;
+    if (el && !open) setLong(el.scrollHeight > el.clientHeight + 1);
+  }, [value, draft, open]);
+
   const save = async () => {
     if (draft === null) return;
     setSaving(true);
@@ -39,6 +49,20 @@ function GmNote({ value, onSave }: { value: string; onSave: (text: string) => Pr
       setSaving(false);
     }
   };
+  const cancel = async () => {
+    if (draft !== null && draft.trim() !== value.trim()) {
+      const ok = await confirm({
+        title: "Descartar a nota?",
+        message: "O texto que você escreveu não foi salvo.",
+        confirmLabel: "Descartar",
+      });
+      if (!ok) return;
+    }
+    setError(false);
+    setDraft(null);
+  };
+  const count = draft?.length ?? 0;
+  const tone = count >= TOKEN_NOTE_MAX_LENGTH ? "full" : count >= 180 ? "near" : "";
   return (
     <div className={`gm-note${error ? " error" : ""}`}>
       <div className="gm-note-head">
@@ -64,38 +88,56 @@ function GmNote({ value, onSave }: { value: string; onSave: (text: string) => Pr
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void save();
               if (e.key === "Escape") {
                 e.stopPropagation();
-                setDraft(null);
+                void cancel();
               }
             }}
           />
+          <div className="gm-note-meta">
+            <span className="details">Ctrl+Enter salva · Esc cancela</span>
+            <span className={`mono gm-note-count ${tone}`} aria-live="polite">
+              {count}/{TOKEN_NOTE_MAX_LENGTH}
+            </span>
+          </div>
           {error && (
             <span className="field-msg" role="alert">
               <Icon name="alert" size={14} />
-              Não foi possível salvar a nota.
+              Não salvou. O texto continua aqui.
             </span>
           )}
           <div className="gm-note-foot">
+            <span className="grow" />
             {saving ? (
               <span className="details">Salvando…</span>
             ) : (
-              <span className="mono details">
-                {draft.length}/{TOKEN_NOTE_MAX_LENGTH}
-              </span>
+              <>
+                <Button size="sm" variant="ghost" onClick={() => void cancel()}>
+                  Cancelar
+                </Button>
+                <Button size="sm" variant="primary" onClick={() => void save()}>
+                  {error ? "Tentar" : "Salvar"}
+                </Button>
+              </>
             )}
-            <span className="grow" />
-            <Button size="sm" variant="ghost" disabled={saving} onClick={() => setDraft(null)}>
-              Cancelar
-            </Button>
-            <Button size="sm" variant="primary" disabled={saving} onClick={() => void save()}>
-              Salvar
-            </Button>
           </div>
         </>
       ) : value ? (
         <>
-          <p className="gm-note-text">“{value}”</p>
+          <p ref={textRef} className={`gm-note-text${open ? " open" : ""}`}>
+            {value}
+          </p>
           <div className="gm-note-foot">
             <span className="grow" />
+            {(long || open) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={open ? "chevu" : "chevd"}
+                aria-expanded={open}
+                onClick={() => setOpen((o) => !o)}
+              >
+                {open ? "Ver menos" : "Ver tudo"}
+              </Button>
+            )}
             <Button size="sm" variant="ghost" icon="note" onClick={() => setDraft(value)}>
               Editar
             </Button>
@@ -130,46 +172,78 @@ function thumbPoints(shape: TokenShapeKind): string | null {
         }).flat(),
       );
     case "square":
-      return at([-13.2, -13.2, 13.2, -13.2, 13.2, 13.2, -13.2, 13.2]);
+      return at([-13.5, -13.5, 13.5, -13.5, 13.5, 13.5, -13.5, 13.5]);
     case "diamond":
       return at([0, -16.8, 16.8, 0, 0, 16.8, -16.8, 0]);
     case "triangle":
-      return at([0, -16.5, 14.7, 9.3, -14.7, 9.3]);
+      return at([0, -17.9, 16.9, 11.3, -16.9, 11.3]);
     default:
       return null;
   }
 }
 
-/** Miniatura do token na forma dele, com o anel hostil e o X de derrotado. */
+/** Pontos de um anel que acompanha o contorno, a 1,3 vez o tamanho da forma (cabe no quadro de 48). */
+function ringPoints(shape: TokenShapeKind): string | null {
+  const points = thumbPoints(shape);
+  if (!points) return null;
+  return points
+    .split(" ")
+    .map((pair) => {
+      const [x, y] = pair.split(",").map(Number) as [number, number];
+      return `${(24 + (x - 24) * 1.3).toFixed(1)},${(24 + (y - 24) * 1.3).toFixed(1)}`;
+    })
+    .join(" ");
+}
+
+/**
+ * Miniatura do token na forma dele (prancha 40), com o anel hostil na mesma forma e o X de
+ * derrotado. A foto de 96 px do cartão usa o mesmo recorte; no losango e no triângulo ela perde
+ * as pontas.
+ */
 export function Thumb({ token, size = 48 }: { token: TokenView; size?: number }) {
   const [broken, setBroken] = useState(false);
   const shape = tokenShapeOf(token);
-  const npc = shape === "hexagon";
   const fill = token.defeated ? "var(--surface-3)" : token.color;
   const polygon = thumbPoints(shape);
   if (token.imageUrl && !broken) {
     return (
       <span
-        className={`token-photo ${npc ? "hex" : ""} ${token.defeated ? "defeated" : ""}`}
+        className={`token-photo ${shape} ${token.defeated ? "defeated" : ""}`}
         style={{ width: size, height: size }}
       >
         <img src={token.imageUrl} alt="" onError={() => setBroken(true)} />
       </span>
     );
   }
+  const ring = ringPoints(shape);
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" style={{ flex: "none" }}>
-      {token.hostile && (
-        <circle
-          cx={24}
-          cy={24}
-          r={21}
-          fill="none"
-          stroke={token.defeated ? "var(--text-dim)" : "var(--danger)"}
-          strokeWidth={2}
-          strokeDasharray={token.defeated ? "4 3" : undefined}
-        />
-      )}
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 48 48"
+      aria-hidden="true"
+      style={{ flex: "none", overflow: "visible" }}
+    >
+      {token.hostile &&
+        (ring ? (
+          <polygon
+            points={ring}
+            fill="none"
+            stroke={token.defeated ? "var(--text-dim)" : "var(--danger)"}
+            strokeWidth={2}
+            strokeDasharray={token.defeated ? "4 3" : undefined}
+          />
+        ) : (
+          <circle
+            cx={24}
+            cy={24}
+            r={21}
+            fill="none"
+            stroke={token.defeated ? "var(--text-dim)" : "var(--danger)"}
+            strokeWidth={2}
+            strokeDasharray={token.defeated ? "4 3" : undefined}
+          />
+        ))}
       {polygon ? (
         <polygon points={polygon} fill={fill} stroke="var(--bg)" strokeWidth={2} />
       ) : (
@@ -282,6 +356,12 @@ export function TokenCard({
               title={token.name}
             >
               {token.name}
+              {showNote && token.gmNote && (
+                <span className="gm-note-mark" title="Tem nota do mestre">
+                  <Icon name="note" size={16} color="var(--gm)" />
+                  <span className="sr-only">Tem nota do mestre</span>
+                </span>
+              )}
             </h2>
             <div className="token-card-badges">
               {token.defeated && <Badge tone="danger">Derrotado</Badge>}

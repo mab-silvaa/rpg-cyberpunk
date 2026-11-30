@@ -140,6 +140,22 @@ export class Scenes {
       .run(hidden ? "1" : "0");
   }
 
+  /** Os jogadores podem mover o próprio token? (Prancha 37; vale para a mesa toda; padrão: sim.) */
+  playersMove(): boolean {
+    const row = this.db
+      .prepare("SELECT value FROM meta WHERE key = 'players_move_tokens'")
+      .get() as { value: string } | undefined;
+    return row?.value !== "0";
+  }
+
+  setPlayersMove(allowed: boolean): void {
+    this.db
+      .prepare(
+        "INSERT INTO meta (key, value) VALUES ('players_move_tokens', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      )
+      .run(allowed ? "1" : "0");
+  }
+
   /** A cena que os jogadores veem agora: a ativa, a não ser que o mapa esteja escondido. */
   visibleActive(): SceneSummary | null {
     return this.isHidden() ? null : this.active();

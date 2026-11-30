@@ -4,7 +4,7 @@
  * passa pelo `parseMarkdown`, que monta uma árvore de dados e só aceita links http(s).
  */
 export type NoteFormat =
-  "bold" | "italic" | "heading" | "subheading" | "bullets" | "numbered" | "quote" | "link";
+  "bold" | "italic" | "heading" | "subheading" | "bullets" | "numbered" | "quote" | "rule" | "link";
 
 /** Resultado de uma ferramenta: o texto novo e onde fica a seleção depois. */
 export interface NoteEdit {
@@ -105,6 +105,17 @@ function lines(text: string, start: number, end: number, format: NoteFormat): No
   };
 }
 
+/** Linha divisória: "---" sozinha num bloco (a linha em branco antes evita virar título). */
+function rule(text: string, at: number): NoteEdit {
+  const from = text.lastIndexOf("\n", at - 1) + 1;
+  const nl = text.indexOf("\n", at);
+  const to = nl === -1 ? text.length : nl;
+  const lead = text.slice(from, to).trim() === "" ? "" : "\n\n";
+  const insert = `${lead}---\n`;
+  const caret = to + insert.length;
+  return { text: text.slice(0, to) + insert + text.slice(to), start: caret, end: caret };
+}
+
 /** Aplica uma ferramenta ao trecho selecionado (start..end; iguais = só o cursor). */
 export function applyFormat(
   text: string,
@@ -121,6 +132,8 @@ export function applyFormat(
       return wrap(text, s, e, "_", PLACEHOLDER.italic);
     case "link":
       return link(text, s, e);
+    case "rule":
+      return rule(text, e);
     default:
       return lines(text, s, e, format);
   }

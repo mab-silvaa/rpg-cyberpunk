@@ -27,7 +27,7 @@ export interface CombatEvent {
    * visto por um jogador); null = evento antigo, sem autor guardado.
    */
   author: CombatAuthor | null;
-  /** Nome de quem causou, quando `author` é "user". */
+  /** Nome de quem mexeu na ficha, quando `author` é "user" ou "self". */
   authorName: string | null;
   /** Origem em texto livre (ex.: nome da arma). Opcional. */
   source: string | null;

@@ -153,7 +153,7 @@ describe("Esconder mapa", () => {
     const later = await open(rita);
     expect(later.snapshot.scene).toBeNull();
     expect(later.snapshot.tokens).toEqual([]);
-    expect(later.snapshot.mapHidden).toBe(false);
+    expect(later.snapshot.mapHidden).toBe(true);
     const laterGm = await open(gm);
     expect(laterGm.snapshot.scene?.id).toBe(scene.id);
     expect(laterGm.snapshot.mapHidden).toBe(true);
