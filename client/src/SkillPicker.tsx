@@ -2,10 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { sameSkillName, type SkillCatalogEntry, type SkillEntry } from "@vtt/shared";
 import { Icon } from "./icons";
 import { useSkillCatalog } from "./skillCatalog";
+import { fold } from "./sheetParts";
 import { Alert, Badge, Button, IconButton } from "./ui";
-
-/** Tira acentos e caixa, para "perícia" achar "pericia". */
-const fold = (text: string): string => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 const NARROW = "(max-width: 700px)";
 
@@ -37,9 +35,12 @@ function OptionBadge({ skill }: { skill: SkillCatalogEntry }) {
 export function SkillPicker({
   have,
   onAdd,
+  seed,
 }: {
   have: SkillEntry[];
   onAdd: (skill: SkillCatalogEntry) => void;
+  /** Abre o seletor já com este texto (o "Adicionar do catálogo" da busca sem resultado). */
+  seed?: { text: string; n: number };
 }) {
   const { skills, failed, refresh } = useSkillCatalog();
   const narrow = useNarrow();
@@ -49,8 +50,19 @@ export function SkillPicker({
   const [chosen, setChosen] = useState<SkillCatalogEntry | null>(null);
   const [error, setError] = useState<string>();
   const wrap = useRef<HTMLDivElement>(null);
+  const seedRef = useRef(seed?.n);
   const listId = useId();
   const labelId = useId();
+
+  useEffect(() => {
+    if (!seed || seed.n === seedRef.current) return;
+    seedRef.current = seed.n;
+    setQuery(seed.text);
+    setChosen(null);
+    setError(undefined);
+    setActive(0);
+    setOpen(true);
+  }, [seed]);
 
   // As removidas aparecem apagadas e não dá para escolher; as que a ficha já tem não aparecem.
   const available = useMemo(

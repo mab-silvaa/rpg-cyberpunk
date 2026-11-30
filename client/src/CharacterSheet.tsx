@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   checkExpression,
   CHARACTER_LIMITS,
+  CHARACTER_NAME_FALLBACK,
   DEFAULT_SKILLS,
   deathSave,
   bookMaxHp,
@@ -27,13 +28,40 @@ interface Props {
   onRoll: (request: RollRequest) => Promise<RollReply>;
   /** Somente leitura (ficha de outra pessoa). */
   readOnly?: boolean;
+  /** Faixa de caminho (prancha 34): o que fica na ponta direita e para onde cada saída leva. */
+  trail?: {
+    /** Seta de voltar do celular e, no PC, o que o link "Fichas" faz (só o mestre tem o link). */
+    onBack: () => void;
+    onFichas?: () => void;
+    actions?: ReactNode;
+  };
 }
 
 import { Icon, type IconName } from "./icons";
 import { useSkillCatalog } from "./skillCatalog";
 import { InfoTip } from "./InfoTip";
 import { SkillPicker } from "./SkillPicker";
-import { Badge, Button, ErrorText, IconButton, Tabs, TextField, type TabItem } from "./ui";
+import {
+  InlineNum,
+  Marked,
+  matchRange,
+  RankStepper,
+  RoleMenu,
+  SheetStrip,
+  SheetTrail,
+  WoundBadge,
+  type SaveState,
+} from "./sheetParts";
+import {
+  Badge,
+  Button,
+  ErrorText,
+  IconButton,
+  SegmentedFilter,
+  Tabs,
+  TextField,
+  type TabItem,
+} from "./ui";
 
 type SheetTab = "ficha" | "cyberware" | "armas" | "equipamento";
 
@@ -45,7 +73,6 @@ const SHEET_TABS: TabItem<SheetTab>[] = [
   { key: "equipamento", label: "Equipamento", icon: "box" },
 ];
 
-type SaveState = "salvo" | "salvando" | "erro";
 const SAVE_DELAY_MS = 600;
 
 export function Vital({
@@ -79,16 +106,25 @@ export function Vital({
   );
 }
 
-export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
+export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: Props) {
   const [data, setData] = useState<CharacterData>(character.data);
   const [syncedAt, setSyncedAt] = useState(character.updatedAt);
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState<SaveState>("salvo");
   const [message, setMessage] = useState<string>();
   const [tab, setTab] = useState<SheetTab>("ficha");
+  const [query, setQuery] = useState("");
+  const [levelFilter, setLevelFilter] = useState<"todas" | "nivel">("todas");
+  const [seed, setSeed] = useState<{ text: string; n: number }>();
+  const [titleHidden, setTitleHidden] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const { isGm, find: findListed } = useSkillCatalog();
   const pending = useRef<Partial<CharacterData>>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
 
   // Muda a ficha por fora (mestre, ou o próprio save voltando): adota, se não há edição em curso.
   if (character.updatedAt !== syncedAt && !dirty) {
@@ -97,6 +133,40 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
   }
 
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  // No celular o título rola com o conteúdo: quando sai da tela, o ferimento passa para o caminho.
+  useEffect(() => {
+    const el = titleRef.current;
+    const root = mainRef.current;
+    if (!el || !root || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setTitleHidden(!entry?.isIntersecting), {
+      root,
+      threshold: 0,
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // "/" leva o foco para a busca de skills, como em outros campos de busca do sistema.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.isContentEditable ||
+          /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) ||
+          target.closest('[role="listbox"]'))
+      ) {
+        return;
+      }
+      e.preventDefault();
+      setTab("ficha");
+      requestAnimationFrame(() => searchRef.current?.focus());
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   function flush() {
     const patch = pending.current;
@@ -177,8 +247,8 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
               onChange={(e) => updateSkill(i, { name: e.target.value })}
             />
           ) : (
-            <span className="skill-name" aria-label="Nome da skill">
-              {skill.name}
+            <span className="skill-name" aria-label="Nome da skill" title={skill.name}>
+              <Marked text={skill.name} query={query} />
             </span>
           )}
           {!listed && (
@@ -268,66 +338,47 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
     );
   };
 
+  const wound = woundState(data);
+  const q = query.trim();
+  const withLevel = data.skills.filter((s) => s.level > 0).length;
+  const shown = data.skills
+    .map((skill, i) => ({ skill, i }))
+    .filter(
+      ({ skill }) =>
+        (levelFilter === "todas" || skill.level > 0) && (!q || matchRange(skill.name, q)),
+    );
+  const filtered = q !== "" || levelFilter === "nivel";
+  const foundInAll = data.skills.some((s) => !q || matchRange(s.name, q));
+  const clearSearch = () => {
+    setQuery("");
+    searchRef.current?.focus();
+  };
+  // "Adicionar do catálogo" abre o seletor já com o texto digitado.
+  const addFromCatalog = () => {
+    setSeed({ text: q, n: (seed?.n ?? 0) + 1 });
+    pickerRef.current?.scrollIntoView({ block: "nearest" });
+  };
+
   return (
-    <div className="paper">
-      <div className="p-band">
-        <span className="p-brand">SALANDRA</span>
-        <span className="p-title">Ficha de personagem</span>
-        <span className="grow" />
-        <span className="save-state" role="status">
-          {ro ? (
-            <Badge icon="lock">Somente leitura</Badge>
-          ) : status === "salvo" ? (
-            <Badge tone="ok" icon="check">
-              Salvo
-            </Badge>
-          ) : status === "salvando" ? (
-            <Badge tone="accent" icon="refresh">
-              Salvando…
-            </Badge>
-          ) : (
-            <Badge tone="danger" icon="alert">
-              Não salvou
-            </Badge>
-          )}
-        </span>
-      </div>
-
-      <Tabs
-        tabs={SHEET_TABS.map((t) => ({
-          ...t,
-          total:
-            t.key === "armas"
-              ? data.weapons.length
-              : t.key === "cyberware"
-                ? data.cyberware.length
-                : t.key === "equipamento"
-                  ? data.gear.length
-                  : undefined,
-        }))}
-        active={tab}
-        onChange={setTab}
-        label="Seções da ficha"
-        row
-        stack
+    <div className={`paper sh${scrolled ? " scrolled" : ""}`}>
+      <SheetTrail
+        name={data.handle || CHARACTER_NAME_FALLBACK}
+        status={status}
+        hideStatus={ro}
+        onRetry={flush}
+        onBack={trail?.onBack ?? (() => undefined)}
+        onFichas={trail?.onFichas}
+        actions={trail?.actions}
+        wound={wound}
+        titleHidden={titleHidden}
       />
-      {tab !== "ficha" && (
-        <div className="sheet-hp-strip" role="status" aria-label="Resumo de vida">
-          <Vital icon="heart" label="HP" value={data.hpCurrent} max={hpMax} tone="ok" />
-          <Vital icon="shield" label="SP" value={data.bodySp} max={data.bodySpMax} tone="accent" />
-          <Vital
-            icon="user"
-            label="Humanity"
-            value={data.humanityCurrent}
-            max={humanityMax(data)}
-            tone="turn"
-          />
-        </div>
-      )}
-
-      {tab === "ficha" && (
-        <div className="fh" role="tabpanel" aria-label="Ficha">
-          <div className="fh-id">
+      <div
+        className="sh-main"
+        ref={mainRef}
+        onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
+      >
+        <div className="sh-top">
+          <div className="fh-id" ref={titleRef}>
             <span className="fh-avatar" aria-hidden="true">
               {initialsOf(data.handle)}
             </span>
@@ -341,508 +392,638 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly }: Props) {
                 disabled={ro}
                 onChange={(e) => edit("handle", e.target.value)}
               />
+              <span className="fh-wound below">
+                <WoundBadge wound={wound} />
+              </span>
               <div className="fh-sub">
-                <TextField
-                  label="Role"
-                  value={data.role}
-                  maxLength={40}
-                  disabled={ro}
-                  onChange={(e) => edit("role", e.target.value)}
-                />
-                <TextField
-                  label="Rank"
-                  type="number"
-                  mono
-                  min={0}
-                  max={10}
-                  value={data.rank}
-                  disabled={ro}
-                  onChange={(e) => edit("rank", Math.trunc(Number(e.target.value)) || 0)}
-                />
+                <RoleMenu value={data.role} disabled={ro} onChange={(v) => edit("role", v)} />
+                <RankStepper value={data.rank} disabled={ro} onChange={(v) => edit("rank", v)} />
+                <span className="fh-wound inline">
+                  <WoundBadge wound={wound} />
+                </span>
               </div>
             </div>
-            <div className="fh-actions">
-              <Button
-                variant="primary"
-                icon="dice"
-                title="Rola 1d10 + REF"
-                onClick={() => roll(`1d10+${data.stats.REF}`, "Iniciativa")}
-              >
-                Iniciativa
-              </Button>
-              <Button
-                variant="danger"
-                title={`Rola 1d10 e precisa tirar menos que ${deathSave(data)}`}
-                onClick={() =>
+            {!ro && (
+              <div className="fh-actions">
+                <Button
+                  variant="primary"
+                  icon="dice"
+                  title="Rola 1d10 + REF"
+                  onClick={() => roll(`1d10+${data.stats.REF}`, "Iniciativa")}
+                >
+                  Iniciativa
+                </Button>
+                <Button
+                  variant="danger"
+                  solid={wound === "mortal"}
+                  title={`Rola 1d10 e precisa tirar menos que ${deathSave(data)}`}
+                  onClick={() =>
+                    roll("1d10", `Death Save (precisa tirar menos que ${deathSave(data)})`)
+                  }
+                >
+                  Death Save
+                </Button>
+              </div>
+            )}
+          </div>
+          {ro && (
+            <div className="sh-ro" role="note">
+              <Icon name="lock" size={16} />
+              Somente leitura: só o dono da ficha e o mestre editam.
+            </div>
+          )}
+          <Tabs
+            tabs={SHEET_TABS.map((t) => ({
+              ...t,
+              total:
+                t.key === "armas"
+                  ? data.weapons.length
+                  : t.key === "cyberware"
+                    ? data.cyberware.length
+                    : t.key === "equipamento"
+                      ? data.gear.length
+                      : undefined,
+            }))}
+            active={tab}
+            onChange={setTab}
+            label="Seções da ficha"
+            row
+            stack
+          />
+          {tab !== "ficha" && (
+            <SheetStrip
+              hp={data.hpCurrent}
+              hpMax={hpMax}
+              seriousAt={seriouslyWoundedAt(data)}
+              wound={wound}
+              headSp={data.headSp}
+              bodySp={data.bodySp}
+              humanity={data.humanityCurrent}
+              humanityMax={humanityMax(data)}
+            />
+          )}
+        </div>
+
+        <div className="sh-scroll" onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}>
+          {tab === "ficha" && (
+            <div className="fh" role="tabpanel" aria-label="Ficha">
+              <section className="fh-sec" aria-label="Atributos">
+                <SectionHead title="Atributos" />
+                <div className="fh-stats">
+                  {STAT_KEYS.map((key: StatKey) => (
+                    <label className="fh-stat" key={key}>
+                      <span>{key}</span>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={CHARACTER_LIMITS.stat}
+                        disabled={ro}
+                        value={data.stats[key]}
+                        onChange={(e) =>
+                          edit("stats", {
+                            ...data.stats,
+                            [key]: Math.trunc(Number(e.target.value)) || 0,
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              </section>
+
+              <VitalsBlock
+                data={data}
+                readOnly={ro}
+                edit={edit}
+                saving={status === "salvando"}
+                onRollDeathSave={() =>
                   roll("1d10", `Death Save (precisa tirar menos que ${deathSave(data)})`)
                 }
-              >
-                Death Save
-              </Button>
-            </div>
-          </div>
-
-          <section className="fh-sec" aria-label="Atributos">
-            <SectionHead title="Atributos" />
-            <div className="fh-stats">
-              {STAT_KEYS.map((key: StatKey) => (
-                <label className="fh-stat" key={key}>
-                  <span>{key}</span>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={CHARACTER_LIMITS.stat}
-                    disabled={ro}
-                    value={data.stats[key]}
-                    onChange={(e) =>
-                      edit("stats", {
-                        ...data.stats,
-                        [key]: Math.trunc(Number(e.target.value)) || 0,
-                      })
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-          </section>
-
-          <VitalsBlock data={data} readOnly={ro} edit={edit} />
-
-          <section className="fh-sec" aria-label="Skills">
-            <SectionHead title="Skills" count={data.skills.length}>
-              {!ro && isGm && (
-                <>
-                  <Button
-                    size="sm"
-                    icon="plus"
-                    aria-label="Nova skill, fora do catálogo"
-                    onClick={() =>
-                      edit("skills", [
-                        ...data.skills,
-                        { name: "Nova skill", stat: "INT", level: 0 },
-                      ])
-                    }
-                  >
-                    Nova
-                  </Button>
-                  <Button
-                    size="sm"
-                    title="Acrescentar as skills do jogo que faltam"
-                    onClick={addDefaultSkills}
-                  >
-                    Skills do jogo
-                  </Button>
-                </>
-              )}
-            </SectionHead>
-            {!ro && (
-              <div className="fh-picker">
-                <SkillPicker
-                  have={data.skills}
-                  onAdd={(listed) =>
-                    edit(
-                      "skills",
-                      [...data.skills, { name: listed.name, stat: listed.stat, level: 0 }].slice(
-                        0,
-                        CHARACTER_LIMITS.skills,
-                      ),
-                    )
-                  }
-                />
-              </div>
-            )}
-            {data.skills.length === 0 ? (
-              <p className="details">Nenhuma skill na ficha ainda.</p>
-            ) : (
-              <div className="fh-table">{data.skills.map((skill, i) => skillRow(skill, i))}</div>
-            )}
-          </section>
-
-          <section className="fh-sec" aria-label="História">
-            <SectionHead title="História" />
-            <div className="fh-table">
-              <Fold
-                label="Lifepath"
-                value={data.lifepath}
-                disabled={ro}
-                onValue={(v) => edit("lifepath", v)}
               />
-              <Fold
-                label="Notas"
-                value={data.notes}
-                disabled={ro}
-                onValue={(v) => edit("notes", v)}
-              />
-            </div>
-          </section>
-        </div>
-      )}
 
-      {tab === "cyberware" && (
-        <div className="p-col sheet-tab" role="tabpanel" aria-label="Cyberware">
-          <div className="p-strip-row">
-            <h4 className="p-strip">Cyberware</h4>
-            {!ro && (
-              <div className="p-strip-actions">
-                <Button
-                  size="sm"
-                  icon="plus"
-                  onClick={() =>
-                    edit("cyberware", [
-                      ...data.cyberware,
-                      { name: "Novo implante", humanityLoss: 0, notes: "" },
-                    ])
-                  }
+              <section className="fh-sec" aria-label="Skills">
+                <SectionHead
+                  title="Skills"
+                  count={filtered ? `${shown.length} de ${data.skills.length}` : data.skills.length}
                 >
-                  Novo implante
-                </Button>
-              </div>
-            )}
-          </div>
-          <div className="p-table">
-            <div className="p-row p-head cyber">
-              <span className="grow">Implante</span>
-              <span className="w-loss">Perda de Humanity</span>
-              <span className="p-actions" />
-            </div>
-            {data.cyberware.map((item, i) => {
-              const update = (change: Partial<typeof item>) =>
-                edit(
-                  "cyberware",
-                  data.cyberware.map((c, j) => (j === i ? { ...c, ...change } : c)),
-                );
-              return (
-                <div className="p-row cyber" key={i}>
-                  <span className="p-cell grow">
-                    <input
-                      aria-label="Implante"
-                      value={item.name}
-                      maxLength={40}
-                      disabled={ro}
-                      onChange={(e) => update({ name: e.target.value })}
-                    />
-                  </span>
-                  <span className="p-cell w-loss mono">
-                    <input
-                      aria-label="Perda de Humanity"
-                      type="number"
-                      min={0}
-                      max={99}
-                      value={item.humanityLoss}
-                      disabled={ro}
-                      onChange={(e) =>
-                        update({ humanityLoss: Math.trunc(Number(e.target.value)) || 0 })
+                  {!ro && isGm && (
+                    <>
+                      <Button
+                        size="sm"
+                        icon="plus"
+                        aria-label="Nova skill, fora do catálogo"
+                        onClick={() =>
+                          edit("skills", [
+                            ...data.skills,
+                            { name: "Nova skill", stat: "INT", level: 0 },
+                          ])
+                        }
+                      >
+                        Nova
+                      </Button>
+                      <Button
+                        size="sm"
+                        title="Acrescentar as skills do jogo que faltam"
+                        onClick={addDefaultSkills}
+                      >
+                        Skills do jogo
+                      </Button>
+                    </>
+                  )}
+                </SectionHead>
+                {!ro && (
+                  <div className="fh-picker" ref={pickerRef}>
+                    <SkillPicker
+                      have={data.skills}
+                      seed={seed}
+                      onAdd={(listed) =>
+                        edit(
+                          "skills",
+                          [
+                            ...data.skills,
+                            { name: listed.name, stat: listed.stat, level: 0 },
+                          ].slice(0, CHARACTER_LIMITS.skills),
+                        )
                       }
                     />
-                  </span>
-                  <span className="p-actions">
-                    {!ro && (
-                      <IconButton
-                        icon="trash"
-                        size="sm"
-                        variant="ghost"
-                        label={`Tirar ${item.name || "implante"}`}
-                        onClick={() => removeAt("cyberware", i)}
+                  </div>
+                )}
+                {data.skills.length === 0 ? (
+                  <p className="details">Nenhuma skill na ficha ainda.</p>
+                ) : (
+                  <>
+                    <div className="fh-find">
+                      <label className="fh-search">
+                        <Icon name="search" size={18} />
+                        <input
+                          ref={searchRef}
+                          aria-label="Buscar skill na ficha"
+                          placeholder="Buscar skill"
+                          value={query}
+                          onChange={(e) => setQuery(e.target.value)}
+                          onKeyDown={(e) => {
+                            // Esc limpa a busca; com ela vazia, o Esc segue e fecha a ficha.
+                            if (e.key === "Escape" && query !== "") {
+                              e.stopPropagation();
+                              setQuery("");
+                            }
+                          }}
+                        />
+                        {query !== "" ? (
+                          <button
+                            type="button"
+                            className="fh-search-x"
+                            aria-label="Limpar busca"
+                            onClick={clearSearch}
+                          >
+                            <Icon name="x" size={16} />
+                          </button>
+                        ) : (
+                          <kbd aria-hidden="true">/</kbd>
+                        )}
+                      </label>
+                      <SegmentedFilter
+                        label="Filtro de skills"
+                        value={levelFilter}
+                        onChange={setLevelFilter}
+                        options={[
+                          { key: "todas", label: "Todas", count: data.skills.length },
+                          { key: "nivel", label: "Com nível", count: withLevel },
+                        ]}
                       />
+                    </div>
+                    {shown.length === 0 ? (
+                      <div className="fh-empty">
+                        <p className="fh-empty-title">
+                          <Icon name="search" size={18} />
+                          {q && levelFilter === "nivel" && foundInAll
+                            ? `Nenhuma skill com nível para “${q}”.`
+                            : q
+                              ? `Nenhuma skill encontrada para “${q}”.`
+                              : "Nenhuma skill com nível."}
+                        </p>
+                        <p className="details">
+                          {q && levelFilter === "nivel" && foundInAll
+                            ? "Há resultados em “Todas”, com nível 0."
+                            : q
+                              ? "A busca ignora acentos e maiúsculas. Talvez a skill ainda não esteja na ficha."
+                              : "Todas as skills da ficha estão com nível 0."}
+                        </p>
+                        <div className="fh-empty-actions">
+                          {levelFilter === "nivel" && (!q || foundInAll) && (
+                            <Button size="sm" onClick={() => setLevelFilter("todas")}>
+                              Ver em Todas
+                            </Button>
+                          )}
+                          {q && (
+                            <Button size="sm" icon="x" onClick={clearSearch}>
+                              Limpar busca
+                            </Button>
+                          )}
+                          {q && !ro && (
+                            <Button size="sm" variant="ghost" icon="plus" onClick={addFromCatalog}>
+                              Adicionar do catálogo
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="fh-table">
+                        {shown.map(({ skill, i }) => skillRow(skill, i))}
+                      </div>
                     )}
-                  </span>
-                </div>
-              );
-            })}
-            {Array.from({ length: Math.max(0, 2 - data.cyberware.length) }, (_, n) => (
-              <div className="p-row blank" key={`b${n}`} aria-hidden="true" />
-            ))}
-            <div className="p-row p-sum">
-              <span className="grow t-label">Perda total</span>
-              <b className="w-loss t-mono">
-                −{data.cyberware.reduce((sum, c) => sum + c.humanityLoss, 0)}
-              </b>
-              <span className="p-actions" />
-            </div>
-          </div>
-        </div>
-      )}
+                  </>
+                )}
+              </section>
 
-      {tab === "armas" && (
-        <div className="p-col sheet-tab" role="tabpanel" aria-label="Armas">
-          <div className="p-strip-row">
-            <h4 className="p-strip">Armas</h4>
-            {!ro && (
-              <div className="p-strip-actions">
-                <Button
-                  size="sm"
-                  icon="plus"
-                  onClick={() =>
-                    edit("weapons", [
-                      ...data.weapons,
-                      {
-                        name: "Nova arma",
-                        skill: "",
-                        damage: "",
-                        rof: 1,
-                        ammo: 0,
-                        ammoMax: 0,
-                        notes: "",
-                      },
-                    ])
-                  }
-                >
-                  Nova arma
-                </Button>
-              </div>
-            )}
-          </div>
-          <div className="p-table">
-            <div className="p-row p-head weapons">
-              <span className="grow">Arma</span>
-              <span className="w-skill">Skill</span>
-              <span className="w-dmg">Dano</span>
-              <span className="w-rof">ROF</span>
-              <span className="w-ammo">Munição</span>
-              <span className="w-notes">Notas</span>
-              <span className="p-actions" />
+              <section className="fh-sec" aria-label="História">
+                <SectionHead title="História" />
+                <div className="fh-table">
+                  <Fold
+                    label="Lifepath"
+                    value={data.lifepath}
+                    disabled={ro}
+                    onValue={(v) => edit("lifepath", v)}
+                  />
+                  <Fold
+                    label="Notas"
+                    value={data.notes}
+                    disabled={ro}
+                    onValue={(v) => edit("notes", v)}
+                  />
+                </div>
+              </section>
             </div>
-            {data.weapons.map((weapon, i) => {
-              const update = (change: Partial<typeof weapon>) =>
-                edit(
-                  "weapons",
-                  data.weapons.map((w, j) => (j === i ? { ...w, ...change } : w)),
-                );
-              const attack = attackTotal(weapon.skill);
-              // A skill foi apagada da ficha: a arma fica em erro até escolher outra.
-              const missingSkill = weapon.skill !== "" && !skillNames.includes(weapon.skill);
-              // A skill foi removida do catálogo: continua escolhida, mas não rola o ataque.
-              const removedSkill = !missingSkill && findListed(weapon.skill)?.removed === true;
-              return (
-                <div
-                  className={`p-row weapons${missingSkill || removedSkill ? " invalid" : ""}`}
-                  key={i}
-                >
-                  <span className="p-cell grow w-name">
-                    <input
-                      aria-label="Arma"
-                      placeholder="Arma"
-                      value={weapon.name}
-                      maxLength={40}
-                      disabled={ro}
-                      onChange={(e) => update({ name: e.target.value })}
-                    />
-                  </span>
-                  <span
-                    className={`p-cell w-skill${missingSkill || removedSkill ? " invalid" : ""}`}
-                    title={
-                      removedSkill
-                        ? "Essa skill foi removida. Escolha outra para rolar o ataque."
-                        : undefined
-                    }
-                  >
-                    <select
-                      aria-label="Skill da arma"
-                      aria-invalid={missingSkill || removedSkill || undefined}
-                      value={missingSkill ? "" : weapon.skill}
-                      disabled={ro}
-                      onChange={(e) => update({ skill: e.target.value })}
+          )}
+
+          {tab === "cyberware" && (
+            <div className="p-col sheet-tab" role="tabpanel" aria-label="Cyberware">
+              <div className="p-strip-row">
+                <h4 className="p-strip">Cyberware</h4>
+                {!ro && (
+                  <div className="p-strip-actions">
+                    <Button
+                      size="sm"
+                      icon="plus"
+                      onClick={() =>
+                        edit("cyberware", [
+                          ...data.cyberware,
+                          { name: "Novo implante", humanityLoss: 0, notes: "" },
+                        ])
+                      }
                     >
-                      <option value="">Escolher skill</option>
-                      {skillNames.map((n) => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                  </span>
-                  <span className="p-cell w-dmg mono">
-                    <input
-                      aria-label="Dano"
-                      value={weapon.damage}
-                      maxLength={30}
-                      placeholder="3d6"
-                      disabled={ro}
-                      onChange={(e) => update({ damage: e.target.value })}
-                    />
-                  </span>
-                  <span className="p-cell w-rof mono">
-                    <input
-                      aria-label="ROF"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={10}
-                      step={1}
-                      value={weapon.rof}
-                      disabled={ro}
-                      onChange={(e) => update({ rof: Math.trunc(Number(e.target.value)) || 0 })}
-                    />
-                  </span>
-                  <span className="p-cell w-ammo mono ammo">
-                    <input
-                      aria-label="Munição"
-                      type="number"
-                      min={0}
-                      max={999}
-                      value={weapon.ammo}
-                      disabled={ro}
-                      onChange={(e) => update({ ammo: Math.trunc(Number(e.target.value)) || 0 })}
-                    />
-                    <span>/</span>
-                    <input
-                      aria-label="Carregador"
-                      type="number"
-                      min={0}
-                      max={999}
-                      value={weapon.ammoMax}
-                      disabled={ro}
-                      onChange={(e) => update({ ammoMax: Math.trunc(Number(e.target.value)) || 0 })}
-                    />
-                  </span>
-                  <span className="p-cell w-notes">
-                    <input
-                      aria-label="Notas da arma"
-                      placeholder="Notas"
-                      value={weapon.notes}
-                      maxLength={CHARACTER_LIMITS.textShort}
-                      disabled={ro}
-                      onChange={(e) => update({ notes: e.target.value })}
-                    />
-                  </span>
-                  <span className="p-actions">
-                    <IconButton
-                      icon="dice"
-                      size="sm"
-                      variant="ghost"
-                      label={`Atacar com ${weapon.name || "arma"}${attack === null ? " (skill não encontrada: +0)" : ` (+${attack})`}`}
-                      disabled={removedSkill}
-                      onClick={() => roll(checkExpression(attack ?? 0), `Ataque: ${weapon.name}`)}
-                    />
-                    <IconButton
-                      icon="heart"
-                      size="sm"
-                      variant="ghost"
-                      label={`Rolar dano de ${weapon.name || "arma"}`}
-                      disabled={!weapon.damage}
-                      onClick={() => roll(weapon.damage, `Dano: ${weapon.name}`)}
-                    />
-                    {!ro && (
-                      <IconButton
-                        icon="trash"
-                        size="sm"
-                        variant="ghost"
-                        label={`Tirar ${weapon.name || "arma"}`}
-                        onClick={() => removeAt("weapons", i)}
-                      />
-                    )}
-                  </span>
-                  {missingSkill && (
-                    <span className="p-error" role="alert">
-                      Escolha uma skill da ficha.
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-            {Array.from({ length: Math.max(0, 2 - data.weapons.length) }, (_, n) => (
-              <div className="p-row blank" key={`b${n}`} aria-hidden="true" />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {tab === "equipamento" && (
-        <div className="p-col sheet-tab" role="tabpanel" aria-label="Equipamento">
-          <div className="p-strip-row">
-            <h4 className="p-strip">Equipamento</h4>
-            {!ro && (
-              <div className="p-strip-actions">
-                <Button
-                  size="sm"
-                  icon="plus"
-                  onClick={() =>
-                    edit("gear", [...data.gear, { name: "Novo item", qty: 1, notes: "" }])
-                  }
-                >
-                  Novo item
-                </Button>
+                      Novo implante
+                    </Button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-          <div className="p-table">
-            <div className="p-row p-head gear">
-              <span className="grow">Item</span>
-              <span className="w-qty">Qtd.</span>
-              <span className="p-actions" />
+              <div className="p-table">
+                <div className="p-row p-head cyber">
+                  <span className="grow">Implante</span>
+                  <span className="w-loss">Perda de Humanity</span>
+                  <span className="p-actions" />
+                </div>
+                {data.cyberware.map((item, i) => {
+                  const update = (change: Partial<typeof item>) =>
+                    edit(
+                      "cyberware",
+                      data.cyberware.map((c, j) => (j === i ? { ...c, ...change } : c)),
+                    );
+                  return (
+                    <div className="p-row cyber" key={i}>
+                      <span className="p-cell grow">
+                        <input
+                          aria-label="Implante"
+                          value={item.name}
+                          maxLength={40}
+                          disabled={ro}
+                          onChange={(e) => update({ name: e.target.value })}
+                        />
+                      </span>
+                      <span className="p-cell w-loss mono">
+                        <input
+                          aria-label="Perda de Humanity"
+                          type="number"
+                          min={0}
+                          max={99}
+                          value={item.humanityLoss}
+                          disabled={ro}
+                          onChange={(e) =>
+                            update({ humanityLoss: Math.trunc(Number(e.target.value)) || 0 })
+                          }
+                        />
+                      </span>
+                      <span className="p-actions">
+                        {!ro && (
+                          <IconButton
+                            icon="trash"
+                            size="sm"
+                            variant="ghost"
+                            label={`Tirar ${item.name || "implante"}`}
+                            onClick={() => removeAt("cyberware", i)}
+                          />
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+                {Array.from({ length: Math.max(0, 2 - data.cyberware.length) }, (_, n) => (
+                  <div className="p-row blank" key={`b${n}`} aria-hidden="true" />
+                ))}
+                <div className="p-row p-sum">
+                  <span className="grow t-label">Perda total</span>
+                  <b className="w-loss t-mono">
+                    −{data.cyberware.reduce((sum, c) => sum + c.humanityLoss, 0)}
+                  </b>
+                  <span className="p-actions" />
+                </div>
+              </div>
             </div>
-            {data.gear.map((item, i) => {
-              const update = (change: Partial<typeof item>) =>
-                edit(
-                  "gear",
-                  data.gear.map((g, j) => (j === i ? { ...g, ...change } : g)),
-                );
-              return (
-                <div className="p-row gear" key={i}>
-                  <span className="p-cell grow">
+          )}
+
+          {tab === "armas" && (
+            <div className="p-col sheet-tab" role="tabpanel" aria-label="Armas">
+              <div className="p-strip-row">
+                <h4 className="p-strip">Armas</h4>
+                {!ro && (
+                  <div className="p-strip-actions">
+                    <Button
+                      size="sm"
+                      icon="plus"
+                      onClick={() =>
+                        edit("weapons", [
+                          ...data.weapons,
+                          {
+                            name: "Nova arma",
+                            skill: "",
+                            damage: "",
+                            rof: 1,
+                            ammo: 0,
+                            ammoMax: 0,
+                            notes: "",
+                          },
+                        ])
+                      }
+                    >
+                      Nova arma
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <div className="p-table">
+                <div className="p-row p-head weapons">
+                  <span className="grow">Arma</span>
+                  <span className="w-skill">Skill</span>
+                  <span className="w-dmg">Dano</span>
+                  <span className="w-rof">ROF</span>
+                  <span className="w-ammo">Munição</span>
+                  <span className="w-notes">Notas</span>
+                  <span className="p-actions" />
+                </div>
+                {data.weapons.map((weapon, i) => {
+                  const update = (change: Partial<typeof weapon>) =>
+                    edit(
+                      "weapons",
+                      data.weapons.map((w, j) => (j === i ? { ...w, ...change } : w)),
+                    );
+                  const attack = attackTotal(weapon.skill);
+                  // A skill foi apagada da ficha: a arma fica em erro até escolher outra.
+                  const missingSkill = weapon.skill !== "" && !skillNames.includes(weapon.skill);
+                  // A skill foi removida do catálogo: continua escolhida, mas não rola o ataque.
+                  const removedSkill = !missingSkill && findListed(weapon.skill)?.removed === true;
+                  return (
+                    <div
+                      className={`p-row weapons${missingSkill || removedSkill ? " invalid" : ""}`}
+                      key={i}
+                    >
+                      <span className="p-cell grow w-name">
+                        <input
+                          aria-label="Arma"
+                          placeholder="Arma"
+                          value={weapon.name}
+                          maxLength={40}
+                          disabled={ro}
+                          onChange={(e) => update({ name: e.target.value })}
+                        />
+                      </span>
+                      <span
+                        className={`p-cell w-skill${missingSkill || removedSkill ? " invalid" : ""}`}
+                        title={
+                          removedSkill
+                            ? "Essa skill foi removida. Escolha outra para rolar o ataque."
+                            : undefined
+                        }
+                      >
+                        <select
+                          aria-label="Skill da arma"
+                          aria-invalid={missingSkill || removedSkill || undefined}
+                          value={missingSkill ? "" : weapon.skill}
+                          disabled={ro}
+                          onChange={(e) => update({ skill: e.target.value })}
+                        >
+                          <option value="">Escolher skill</option>
+                          {skillNames.map((n) => (
+                            <option key={n} value={n}>
+                              {n}
+                            </option>
+                          ))}
+                        </select>
+                      </span>
+                      <span className="p-cell w-dmg mono">
+                        <input
+                          aria-label="Dano"
+                          value={weapon.damage}
+                          maxLength={30}
+                          placeholder="3d6"
+                          disabled={ro}
+                          onChange={(e) => update({ damage: e.target.value })}
+                        />
+                      </span>
+                      <span className="p-cell w-rof mono">
+                        <input
+                          aria-label="ROF"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={10}
+                          step={1}
+                          value={weapon.rof}
+                          disabled={ro}
+                          onChange={(e) => update({ rof: Math.trunc(Number(e.target.value)) || 0 })}
+                        />
+                      </span>
+                      <span className="p-cell w-ammo mono ammo">
+                        <input
+                          aria-label="Munição"
+                          type="number"
+                          min={0}
+                          max={999}
+                          value={weapon.ammo}
+                          disabled={ro}
+                          onChange={(e) =>
+                            update({ ammo: Math.trunc(Number(e.target.value)) || 0 })
+                          }
+                        />
+                        <span>/</span>
+                        <input
+                          aria-label="Carregador"
+                          type="number"
+                          min={0}
+                          max={999}
+                          value={weapon.ammoMax}
+                          disabled={ro}
+                          onChange={(e) =>
+                            update({ ammoMax: Math.trunc(Number(e.target.value)) || 0 })
+                          }
+                        />
+                      </span>
+                      <span className="p-cell w-notes">
+                        <input
+                          aria-label="Notas da arma"
+                          placeholder="Notas"
+                          value={weapon.notes}
+                          maxLength={CHARACTER_LIMITS.textShort}
+                          disabled={ro}
+                          onChange={(e) => update({ notes: e.target.value })}
+                        />
+                      </span>
+                      <span className="p-actions">
+                        <IconButton
+                          icon="dice"
+                          size="sm"
+                          variant="ghost"
+                          label={`Atacar com ${weapon.name || "arma"}${attack === null ? " (skill não encontrada: +0)" : ` (+${attack})`}`}
+                          disabled={removedSkill}
+                          onClick={() =>
+                            roll(checkExpression(attack ?? 0), `Ataque: ${weapon.name}`)
+                          }
+                        />
+                        <IconButton
+                          icon="heart"
+                          size="sm"
+                          variant="ghost"
+                          label={`Rolar dano de ${weapon.name || "arma"}`}
+                          disabled={!weapon.damage}
+                          onClick={() => roll(weapon.damage, `Dano: ${weapon.name}`)}
+                        />
+                        {!ro && (
+                          <IconButton
+                            icon="trash"
+                            size="sm"
+                            variant="ghost"
+                            label={`Tirar ${weapon.name || "arma"}`}
+                            onClick={() => removeAt("weapons", i)}
+                          />
+                        )}
+                      </span>
+                      {missingSkill && (
+                        <span className="p-error" role="alert">
+                          Escolha uma skill da ficha.
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+                {Array.from({ length: Math.max(0, 2 - data.weapons.length) }, (_, n) => (
+                  <div className="p-row blank" key={`b${n}`} aria-hidden="true" />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tab === "equipamento" && (
+            <div className="p-col sheet-tab" role="tabpanel" aria-label="Equipamento">
+              <div className="p-strip-row">
+                <h4 className="p-strip">Equipamento</h4>
+                {!ro && (
+                  <div className="p-strip-actions">
+                    <Button
+                      size="sm"
+                      icon="plus"
+                      onClick={() =>
+                        edit("gear", [...data.gear, { name: "Novo item", qty: 1, notes: "" }])
+                      }
+                    >
+                      Novo item
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <div className="p-table">
+                <div className="p-row p-head gear">
+                  <span className="grow">Item</span>
+                  <span className="w-qty">Qtd.</span>
+                  <span className="p-actions" />
+                </div>
+                {data.gear.map((item, i) => {
+                  const update = (change: Partial<typeof item>) =>
+                    edit(
+                      "gear",
+                      data.gear.map((g, j) => (j === i ? { ...g, ...change } : g)),
+                    );
+                  return (
+                    <div className="p-row gear" key={i}>
+                      <span className="p-cell grow">
+                        <input
+                          aria-label="Item"
+                          value={item.name}
+                          maxLength={40}
+                          disabled={ro}
+                          onChange={(e) => update({ name: e.target.value })}
+                        />
+                      </span>
+                      <span className="p-cell w-qty mono">
+                        <input
+                          aria-label="Quantidade"
+                          type="number"
+                          min={0}
+                          max={9999}
+                          value={item.qty}
+                          disabled={ro}
+                          onChange={(e) => update({ qty: Math.trunc(Number(e.target.value)) || 0 })}
+                        />
+                      </span>
+                      <span className="p-actions">
+                        {!ro && (
+                          <IconButton
+                            icon="trash"
+                            size="sm"
+                            variant="ghost"
+                            label={`Tirar ${item.name || "item"}`}
+                            onClick={() => removeAt("gear", i)}
+                          />
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+                {Array.from({ length: Math.max(0, 2 - data.gear.length) }, (_, n) => (
+                  <div className="p-row blank" key={`b${n}`} aria-hidden="true" />
+                ))}
+                <div className="p-row p-sum">
+                  <span className="grow t-label">Eurodólares</span>
+                  <span className="p-cell w-eddies mono">
                     <input
-                      aria-label="Item"
-                      value={item.name}
-                      maxLength={40}
-                      disabled={ro}
-                      onChange={(e) => update({ name: e.target.value })}
-                    />
-                  </span>
-                  <span className="p-cell w-qty mono">
-                    <input
-                      aria-label="Quantidade"
+                      aria-label="Eurodólares"
                       type="number"
                       min={0}
-                      max={9999}
-                      value={item.qty}
+                      max={99_999_999}
+                      value={data.eddies}
                       disabled={ro}
-                      onChange={(e) => update({ qty: Math.trunc(Number(e.target.value)) || 0 })}
+                      onChange={(e) => edit("eddies", Math.trunc(Number(e.target.value)) || 0)}
                     />
                   </span>
-                  <span className="p-actions">
-                    {!ro && (
-                      <IconButton
-                        icon="trash"
-                        size="sm"
-                        variant="ghost"
-                        label={`Tirar ${item.name || "item"}`}
-                        onClick={() => removeAt("gear", i)}
-                      />
-                    )}
-                  </span>
+                  <span className="p-actions" />
                 </div>
-              );
-            })}
-            {Array.from({ length: Math.max(0, 2 - data.gear.length) }, (_, n) => (
-              <div className="p-row blank" key={`b${n}`} aria-hidden="true" />
-            ))}
-            <div className="p-row p-sum">
-              <span className="grow t-label">Eurodólares</span>
-              <span className="p-cell w-eddies mono">
-                <input
-                  aria-label="Eurodólares"
-                  type="number"
-                  min={0}
-                  max={99_999_999}
-                  value={data.eddies}
-                  disabled={ro}
-                  onChange={(e) => edit("eddies", Math.trunc(Number(e.target.value)) || 0)}
-                />
-              </span>
-              <span className="p-actions" />
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          )}
 
-      {ro && (
-        <p className="details p-foot">
-          Somente leitura: outra pessoa edita ou é a ficha de outro jogador.
-        </p>
-      )}
-      {!ro && <p className="details p-foot">Salva sozinha a cada mudança.</p>}
-      <ErrorText>{message}</ErrorText>
+          {!ro && <p className="details p-foot">Salva sozinha a cada mudança.</p>}
+          <ErrorText>{message}</ErrorText>
+        </div>
+      </div>
     </div>
   );
 }
@@ -854,7 +1035,7 @@ function SectionHead({
   children,
 }: {
   title: string;
-  count?: number;
+  count?: number | string;
   children?: ReactNode;
 }) {
   return (
@@ -938,60 +1119,45 @@ function StepButton({
   return <IconButton icon={dir} size="sm" label={label} disabled={disabled} onClick={onClick} />;
 }
 
-/** Número grande e o máximo juntos, na mesma linha de base ("35 / 50"). */
-function Pair({
+type EditFn = <K extends keyof CharacterData>(key: K, value: CharacterData[K]) => void;
+
+/** Número atual e máximo juntos, na mesma linha de base ("35 / 50"). */
+function Num({
   value,
   max,
   size,
-  label,
   error,
-  disabled,
-  onValue,
 }: {
   value: number;
-  max: number;
+  max?: number;
   size: "xl" | "lg" | "md";
-  label: string;
   error?: boolean;
-  disabled: boolean;
-  onValue?: (n: number) => void;
 }) {
   return (
-    <span className={`vt-pair ${size}${error ? " error" : ""}`}>
-      {onValue ? (
-        <input
-          className="vt-num"
-          type="number"
-          aria-label={label}
-          min={0}
-          max={CHARACTER_LIMITS.hp}
-          value={value}
-          disabled={disabled}
-          style={{ width: `${Math.max(1, String(value).length) + 0.6}ch` }}
-          onChange={(e) => onValue(Math.max(0, Math.trunc(Number(e.target.value)) || 0))}
-        />
-      ) : (
-        <b className="vt-num">{value}</b>
-      )}
-      <span className="vt-max">/ {max}</span>
+    <span className={`vs-pair ${size}${error ? " error" : ""}`}>
+      <span className="vs-num">{value}</span>
+      {max !== undefined && <span className="vs-max">/ {max}</span>}
     </span>
   );
 }
 
-type EditFn = <K extends keyof CharacterData>(key: K, value: CharacterData[K]) => void;
-
 /**
- * Bloco "Vitais e armadura" (prancha 32, proposta A): cartões do tamanho do conteúdo, valor e
- * máximo juntos, HP em destaque com −5, −1, +1 e +5, e os máximos editados num modo à parte.
+ * Bloco "Vitais" (pranchas 32 e 33): uma faixa de células divididas por linhas finas que
+ * preenchem a linha. Cada célula tem largura-base e cresce; quem não cabe desce sozinho, pela
+ * largura do bloco. HP é a única com − e + à mostra; os outros números se editam clicando.
  */
 function VitalsBlock({
   data,
   readOnly,
   edit,
+  saving,
+  onRollDeathSave,
 }: {
   data: CharacterData;
   readOnly: boolean;
   edit: EditFn;
+  saving: boolean;
+  onRollDeathSave: () => void;
 }) {
   const [editingMax, setEditingMax] = useState(false);
   const hpMax = maxHp(data);
@@ -1000,180 +1166,206 @@ function VitalsBlock({
   const wound = woundState(data);
   const serious = seriouslyWoundedAt(data);
   const hpOver = data.hpCurrent > hpMax;
+  const zero = wound === "mortal";
   const ratio = (v: number, m: number) => (m > 0 ? Math.min(1, Math.max(0, v / m)) : 0);
-  const hpTone = data.hpCurrent <= 0 ? "danger" : data.hpCurrent <= serious ? "turn" : "ok";
+  const hpTone = zero ? "danger" : wound === "serious" ? "turn" : "ok";
   const setHp = (n: number) => edit("hpCurrent", Math.max(0, n));
   const emp = Math.floor(data.humanityCurrent / 10);
   const ro = readOnly;
   return (
-    <section className="fh-sec vt" aria-label="Vitais e armadura">
+    <section className={`fh-sec vs-sec${ro ? " ro" : ""}`} aria-label="Vitais e armadura">
       <SectionHead title="Vitais">
-        {!ro && !editingMax && (
-          <Button size="sm" variant="ghost" icon="note" onClick={() => setEditingMax(true)}>
+        {!ro && (
+          <Button
+            size="sm"
+            variant={editingMax ? "primary" : "secondary"}
+            icon="pencil"
+            aria-pressed={editingMax}
+            onClick={() => setEditingMax((v) => !v)}
+          >
             Editar máximos
           </Button>
         )}
       </SectionHead>
-      {editingMax ? (
-        <MaxEditor data={data} edit={edit} onClose={() => setEditingMax(false)} />
-      ) : (
-        <>
-          <div className="vt-row">
-            <div className={`vt-card vt-hp${ro ? " ro" : ""}`}>
-              <div className="vt-head">
-                <Icon name="heart" size={16} />
-                <span className="t-label">HP</span>
-                <span className="grow" />
-                {wound === "mortal" ? (
-                  <Badge tone="danger" icon="alert">
-                    Mortalmente ferido
-                  </Badge>
-                ) : wound === "serious" ? (
-                  <Badge tone="turn" icon="alert">
-                    Gravemente ferido
-                  </Badge>
-                ) : (
-                  <Badge tone="ok">Em pé</Badge>
-                )}
-              </div>
-              <Pair
-                value={data.hpCurrent}
-                max={hpMax}
-                size="xl"
-                label="HP atual"
-                error={hpOver}
-                disabled={ro}
-                onValue={setHp}
-              />
-              <div className="vt-bar hp" aria-hidden="true">
-                <i className={hpTone} style={{ width: `${ratio(data.hpCurrent, hpMax) * 100}%` }} />
-                <b style={{ left: `${ratio(serious, hpMax) * 100}%` }} />
-              </div>
-              {hpOver && (
-                <span className="field-msg" role="alert">
-                  <Icon name="alert" size={14} />
-                  HP não pode passar do máximo ({hpMax}).
+      {editingMax && <MaxEditor data={data} edit={edit} onClose={() => setEditingMax(false)} />}
+      <div className="vs-grid">
+        <div className={`vs-cell vs-hp${zero ? " zero" : ""}`}>
+          <div className="vs-top">
+            <span className={`vs-ico ${hpTone}`}>
+              <Icon name="heart" size={16} />
+            </span>
+            <span className="vs-label">HP</span>
+            <InlineNum
+              value={data.hpCurrent}
+              label="HP atual"
+              max={hpMax}
+              disabled={ro}
+              tone={zero || hpOver ? "danger" : undefined}
+              width={56}
+              after={<span className="vs-max">/ {hpMax}</span>}
+              onCommit={setHp}
+            >
+              <Num value={data.hpCurrent} max={hpMax} size="xl" error={zero || hpOver} />
+            </InlineNum>
+            <WoundBadge wound={wound} />
+            <span className="vs-spacer" />
+            {saving ? (
+              <span className="vs-saving" role="status">
+                <span className="spin">
+                  <Icon name="refresh" size={14} />
                 </span>
-              )}
-              <div className="vt-steps">
-                {[-5, -1, 1, 5].map((d) => (
-                  <span key={d} className={Math.abs(d) === 5 ? "vt-step5" : ""}>
-                    <Button
-                      size="sm"
-                      disabled={ro || (d < 0 && data.hpCurrent <= 0)}
-                      aria-label={`${d < 0 ? "Tirar" : "Somar"} ${Math.abs(d)} de HP`}
-                      onClick={() => setHp(Math.min(data.hpCurrent + d, d > 0 ? hpMax : Infinity))}
-                    >
-                      {d < 0 ? `−${-d}` : `+${d}`}
-                    </Button>
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div className="vt-card vt-hum">
-              <div className="vt-head">
-                <Icon name="user" size={16} />
-                <span className="t-label">Humanity</span>
-              </div>
-              <Pair
-                value={data.humanityCurrent}
-                max={humMax}
-                size="lg"
-                label="Humanity atual"
+                Salvando…
+              </span>
+            ) : (
+              <span className="vs-steps">
+                <IconButton
+                  icon="minus"
+                  size="sm"
+                  label="Perder 1 de HP"
+                  disabled={ro || data.hpCurrent <= 0}
+                  onClick={() => setHp(data.hpCurrent - 1)}
+                />
+                <IconButton
+                  icon="plus"
+                  size="sm"
+                  label="Ganhar 1 de HP"
+                  disabled={ro || data.hpCurrent >= hpMax}
+                  onClick={() => setHp(Math.min(data.hpCurrent + 1, hpMax))}
+                />
+              </span>
+            )}
+          </div>
+          <div className="vs-bar hp" aria-hidden="true">
+            <i className={hpTone} style={{ width: `${ratio(data.hpCurrent, hpMax) * 100}%` }} />
+            <b style={{ left: `${ratio(serious, hpMax) * 100}%` }} />
+          </div>
+        </div>
+
+        <div className="vs-cell vs-hum">
+          <div className="vs-top">
+            <span className="vs-ico hum">
+              <Icon name="chip" size={16} />
+            </span>
+            <span className="vs-label">Humanity</span>
+          </div>
+          <div className="vs-line">
+            <InlineNum
+              value={data.humanityCurrent}
+              label="Humanity atual"
+              max={humMax}
+              disabled={ro}
+              onCommit={(n) => edit("humanityCurrent", n)}
+            >
+              <Num value={data.humanityCurrent} max={humMax} size="lg" />
+            </InlineNum>
+            <span className="vs-rule" aria-hidden="true" />
+            <span className="vs-label dim">EMP</span>
+            <InlineNum
+              value={emp}
+              label="EMP atual"
+              max={Math.floor(humMax / 10)}
+              disabled={ro}
+              onCommit={(n) =>
+                edit("humanityCurrent", Math.min(humMax, n * 10 + (data.humanityCurrent % 10)))
+              }
+            >
+              <Num value={emp} size="lg" />
+            </InlineNum>
+          </div>
+          <div className="vs-bar hum" aria-hidden="true">
+            <i style={{ width: `${ratio(data.humanityCurrent, humMax) * 100}%` }} />
+          </div>
+        </div>
+
+        <div className="vs-cell vs-sp">
+          <div className="vs-top">
+            <span className="vs-ico sp">
+              <Icon name="shield" size={16} />
+            </span>
+            <span className="vs-label">Armadura (SP)</span>
+          </div>
+          <div className="vs-line">
+            {(
+              [
+                ["Cabeça", "headSp", "headSpMax"],
+                ["Corpo", "bodySp", "bodySpMax"],
+              ] as const
+            ).map(([label, key, maxKey], n) => (
+              <span className="vs-sp-item" key={key}>
+                {n > 0 && <span className="vs-gap" aria-hidden="true" />}
+                <span className="vs-label dim">{label}</span>
+                <InlineNum
+                  value={data[key]}
+                  label={`SP ${label.toLowerCase()}`}
+                  max={data[maxKey]}
+                  disabled={ro}
+                  onCommit={(v) => edit(key, v)}
+                >
+                  <Num value={data[key]} max={data[maxKey]} size="lg" />
+                </InlineNum>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="vs-cell vs-luck">
+          <div className="vs-top">
+            <span className="vs-ico luck">
+              <Icon name="bolt" size={16} />
+            </span>
+            <span className="vs-label">Luck</span>
+            <span className="vs-spacer" />
+            <span className="vs-small">
+              {data.luckCurrent} / {lkMax}
+            </span>
+          </div>
+          <div className="vs-marks">
+            {Array.from({ length: Math.min(lkMax, CHARACTER_LIMITS.stat) }, (_, n) => (
+              <button
+                key={n}
+                type="button"
+                className="vs-mark"
+                aria-label={`Luck ${n + 1}`}
+                aria-pressed={n < data.luckCurrent}
                 disabled={ro}
-                onValue={(n) => edit("humanityCurrent", Math.min(n, humMax))}
+                onClick={() => edit("luckCurrent", data.luckCurrent === n + 1 ? n : n + 1)}
               />
-              <div className="vt-bar hum" aria-hidden="true">
-                <i style={{ width: `${ratio(data.humanityCurrent, humMax) * 100}%` }} />
-              </div>
-              <div className="vt-line">
-                <span className="t-label dim">EMP atual</span>
-                <span className="vt-chip">{emp}</span>
-                <span className="grow" />
-                <StepButton
-                  dir="minus"
-                  label="Diminuir EMP"
-                  disabled={ro || data.humanityCurrent <= 0}
-                  onClick={() => edit("humanityCurrent", Math.max(0, data.humanityCurrent - 10))}
-                />
-                <StepButton
-                  dir="plus"
-                  label="Aumentar EMP"
-                  disabled={ro || data.humanityCurrent >= humMax}
-                  onClick={() =>
-                    edit("humanityCurrent", Math.min(humMax, data.humanityCurrent + 10))
-                  }
-                />
-              </div>
-            </div>
-            <div className="vt-card vt-sp">
-              <div className="vt-head">
-                <Icon name="shield" size={16} />
-                <span className="t-label">Armadura (SP)</span>
-              </div>
-              {(
-                [
-                  ["Cabeça", "headSp", "headSpMax"],
-                  ["Corpo", "bodySp", "bodySpMax"],
-                ] as const
-              ).map(([label, key, maxKey]) => (
-                <div className="vt-line" key={key}>
-                  <Icon name="shield" size={16} />
-                  <span className="vt-sp-label">{label}</span>
-                  <Pair
-                    value={data[key]}
-                    max={data[maxKey]}
-                    size="md"
-                    label={`SP ${label}`}
-                    disabled={ro}
-                  />
-                  <span className="grow" />
-                  <StepButton
-                    dir="minus"
-                    label={`Diminuir SP ${label}`}
-                    disabled={ro || data[key] <= 0}
-                    onClick={() => edit(key, data[key] - 1)}
-                  />
-                  <StepButton
-                    dir="plus"
-                    label={`Aumentar SP ${label}`}
-                    disabled={ro || data[key] >= data[maxKey]}
-                    onClick={() => edit(key, data[key] + 1)}
-                  />
-                </div>
-              ))}
-            </div>
+            ))}
           </div>
-          <div className="vt-row">
-            <div className="vt-card vt-luck">
-              <div className="vt-head">
-                <span className="t-label">Luck</span>
-                <span className="grow" />
-                <span className="vt-small mono">
-                  {data.luckCurrent} / {lkMax}
-                </span>
-              </div>
-              <div className="vt-marks">
-                {Array.from({ length: Math.min(lkMax, CHARACTER_LIMITS.stat) }, (_, n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    className="vt-mark"
-                    aria-label={`Sorte ${n + 1}`}
-                    aria-pressed={n < data.luckCurrent}
-                    disabled={ro}
-                    onClick={() => edit("luckCurrent", data.luckCurrent === n + 1 ? n : n + 1)}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="vt-card vt-ds">
-              <span className="t-label">Death Save</span>
-              <b className="vt-num lg">{deathSave(data)}</b>
-            </div>
+        </div>
+
+        <div className={`vs-cell vs-ds${zero ? " zero" : ""}`}>
+          <div className="vs-top">
+            <span className={`vs-ico ${zero ? "danger" : "ds"}`}>
+              <Icon name="skull" size={16} />
+            </span>
+            <span className="vs-label">Death Save</span>
           </div>
-        </>
-      )}
+          <div className="vs-line">
+            <InlineNum
+              value={deathSave(data)}
+              label="Death Save (é o BODY)"
+              max={CHARACTER_LIMITS.stat}
+              disabled={ro}
+              onCommit={(n) => edit("stats", { ...data.stats, BODY: n })}
+            >
+              <Num value={deathSave(data)} size="lg" />
+            </InlineNum>
+            <span className="vs-spacer" />
+            <Button
+              size="sm"
+              variant="danger"
+              solid={zero}
+              icon="dice"
+              disabled={ro}
+              title={`Rola 1d10 e precisa tirar menos que ${deathSave(data)}`}
+              onClick={onRollDeathSave}
+            >
+              Rolar
+            </Button>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }
@@ -1216,9 +1408,14 @@ function MaxEditor({
     onClose();
   };
   return (
-    <div className="vt-maxes">
-      <span className="t-label">Máximos</span>
-      <div className="vt-max-grid">
+    <div className="vs-maxes">
+      <div className="vs-maxes-head">
+        <Icon name="pencil" size={16} />
+        <span className="t-label">Máximos</span>
+        <span className="grow" />
+        <span className="details">Mudam pouco; ficam aqui.</span>
+      </div>
+      <div className="vs-max-grid">
         {field("HP máx.", hp, setHp, CHARACTER_LIMITS.hp)}
         {field("Humanity máx.", hum, setHum, 999)}
         {field("Luck máx.", luck, setLuck, CHARACTER_LIMITS.stat)}

@@ -560,7 +560,10 @@ export function HistoryPanel({
   );
 }
 
-/** Folha aberta sobre a mesa (Abrir ficha). Esc ou Fechar volta ao mapa. */
+/**
+ * Folha aberta sobre a mesa (Abrir ficha). A faixa de caminho da própria ficha traz o salvamento
+ * e as saídas (prancha 34): janela solta, fechar e a dica Esc; na janela solta, "Voltar à mesa".
+ */
 export function SheetOverlay({
   character,
   readOnly,
@@ -570,7 +573,9 @@ export function SheetOverlay({
   onRoll,
   onClose,
   onPopout,
-  closeLabel = "Fechar",
+  onFichas,
+  windowMode,
+  closeLabel = "Fechar ficha",
 }: {
   character: CharacterView;
   readOnly?: boolean;
@@ -580,62 +585,83 @@ export function SheetOverlay({
   /** Mestre: troca o dono da ficha. */
   players?: PresenceUser[];
   onAssign?: (ownerId: number | null) => void;
+  /** Mestre: o link "Fichas" do caminho fecha a folha e abre a lista. */
+  onFichas?: () => void;
+  /** Dentro da janela solta: ocupa a janela toda e a saída é "Voltar à mesa". */
+  windowMode?: { canReturn: boolean; onReturn: () => void };
   onSave: (id: number, patch: Partial<CharacterData>) => Promise<CharacterReply>;
   onRoll: (request: RollRequest) => Promise<RollReply>;
   onClose: () => void;
 }) {
   const [popoutBlocked, setPopoutBlocked] = useState(false);
   useEffect(() => {
+    if (windowMode) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, windowMode]);
+  const actions = (
+    <>
+      {onAssign && players && (
+        <label className="owner-select">
+          <span className="t-label">Dono</span>
+          <span className="control">
+            <select
+              aria-label={`Dono de ${name(character)}`}
+              value={character.ownerId ?? ""}
+              onChange={(e) => onAssign(e.target.value === "" ? null : Number(e.target.value))}
+            >
+              <option value="">NPC (sem jogador)</option>
+              {players
+                .filter((p) => !p.isGm)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+            </select>
+          </span>
+        </label>
+      )}
+      {windowMode ? (
+        <Button
+          size="sm"
+          icon="monitor"
+          disabled={!windowMode.canReturn}
+          onClick={windowMode.onReturn}
+        >
+          Voltar à mesa
+        </Button>
+      ) : (
+        <>
+          {onPopout && (
+            <IconButton
+              icon="window"
+              size="sm"
+              variant="ghost"
+              label="Abrir em janela solta"
+              onClick={() => setPopoutBlocked(onPopout() === false)}
+            />
+          )}
+          <IconButton icon="x" size="sm" variant="ghost" label={closeLabel} onClick={onClose} />
+          <kbd className="sh-esc" aria-hidden="true">
+            Esc
+          </kbd>
+        </>
+      )}
+    </>
+  );
   return (
-    <div className="sheet-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className={`sheet-overlay${windowMode ? " win" : ""}`}
+      onMouseDown={(e) => !windowMode && e.target === e.currentTarget && onClose()}
+    >
       <div
         className="sheet-frame"
         role="dialog"
         aria-modal="true"
         aria-label={`Ficha de ${name(character)}`}
       >
-        <div className="sheet-frame-head">
-          <span className="grow" />
-          {onAssign && players && (
-            <label className="owner-select">
-              <span className="t-label">Dono</span>
-              <span className="control">
-                <select
-                  aria-label={`Dono de ${name(character)}`}
-                  value={character.ownerId ?? ""}
-                  onChange={(e) => onAssign(e.target.value === "" ? null : Number(e.target.value))}
-                >
-                  <option value="">NPC (sem jogador)</option>
-                  {players
-                    .filter((p) => !p.isGm)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                </select>
-              </span>
-            </label>
-          )}
-          {onPopout && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="window"
-              title="Abrir em janela solta"
-              onClick={() => setPopoutBlocked(onPopout() === false)}
-            >
-              Abrir em janela
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" icon="x" onClick={onClose}>
-            {closeLabel}
-          </Button>
-        </div>
         {popoutBlocked && (
           <Alert tone="warn">
             O navegador bloqueou a janela. Permita pop-ups para este site ou continue com a ficha
@@ -649,6 +675,11 @@ export function SheetOverlay({
             readOnly={readOnly}
             onSave={onSave}
             onRoll={onRoll}
+            trail={{
+              onBack: windowMode ? windowMode.onReturn : onClose,
+              onFichas,
+              actions,
+            }}
           />
         </div>
       </div>
