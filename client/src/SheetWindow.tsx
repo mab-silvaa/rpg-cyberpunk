@@ -9,9 +9,8 @@ import type {
   RollRequest,
   ServerToClientEvents,
 } from "@vtt/shared";
-import { Icon } from "./icons";
 import { StateBox, SheetOverlay } from "./Summary";
-import { Alert, Button } from "./ui";
+import { Alert } from "./ui";
 
 type VttSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -98,33 +97,12 @@ export function SheetWindow({ id }: { id: number }) {
   const canReturn = opener !== null && !opener.closed;
   return (
     <>
-      <header className={`win-bar ${link}`}>
-        <span className="logo-mark" />
-        <span className="win-brand">SALANDRA</span>
-        <span className="win-name">{character.data.handle || "Ficha"}</span>
-        <span className="grow" />
-        <span className={`conn ${link}`} role="status">
-          {link === "ok" ? (
-            <span className="dot" aria-hidden="true" />
-          ) : (
-            <Icon name={link === "lost" ? "alert" : "refresh"} size={14} />
-          )}
-          {link === "ok" ? "Conectado" : link === "lost" ? "Sem conexão" : "Reconectando…"}
-        </span>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="map"
-          disabled={!canReturn}
-          onClick={() => opener?.focus()}
-        >
-          Voltar à mesa
-        </Button>
-      </header>
-      {link === "lost" && (
+      {link !== "ok" && (
         <div className="win-alert">
-          <Alert tone="danger">
-            Sem conexão com a mesa. O que você mudar fica guardado e é enviado quando voltar.
+          <Alert tone={link === "lost" ? "danger" : "warn"}>
+            {link === "lost"
+              ? "Sem conexão com a mesa. O que você mudar fica guardado e é enviado quando voltar."
+              : "Reconectando com a mesa…"}
           </Alert>
         </div>
       )}
@@ -133,7 +111,7 @@ export function SheetWindow({ id }: { id: number }) {
         onSave={save}
         onRoll={roll}
         onClose={() => window.close()}
-        closeLabel="Fechar janela"
+        windowMode={{ canReturn, onReturn: () => opener?.focus() }}
       />
     </>
   );

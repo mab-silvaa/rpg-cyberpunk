@@ -238,3 +238,19 @@ Feito só com peças que já existem (botão, botão de ícone, selo, filtro seg
 3. **Barra de ferramentas de texto:** negrito (Ctrl+B), itálico (Ctrl+I), título, subtítulo, lista com marcadores, lista numerada, citação e link. Como não há ícones de negrito, itálico etc. no sistema, os botões usam texto curto ("B", "I", "Título", "Sub", "1.", "“ ”") e os ícones `list` e `link`, em botões `ghost` pequenos. Enter dentro de uma lista abre o próximo item; Enter num item vazio fecha a lista. Falta o Design desenhar a barra (ícones próprios, separadores, estado ligado).
 4. **Fog com borda borrada (jogador):** a borda da fog que o jogador vê agora é macia, com desvio padrão de 0,4 quadrado do grid, só do lado revelado: a área coberta continua 100 % opaca (conferido por pixel) e traços finos de fog coberta não somem. Navegador sem `ctx.filter` (Safari) mantém a borda dura. Hachura do mestre inalterada. Corredores de 1 quadrado ficam mais escuros no meio. Falta o Design aprovar a força do desfoque (hoje a constante `FOG_BLUR_SQUARES` em `fogBitmap.ts`) e dizer se o mestre deve ver o mesmo desfoque.
 5. **Cartão do token (jogador), nome comprido:** no cartão solto do PC o nome quebrava no meio da palavra ("CORPORA / TIVO") porque a coluna do nome é estreita. Agora o nome nunca é cortado no meio de uma palavra, vai até 4 linhas, e nomes com mais de 14 letras usam fonte de 16 px e foto de 72 px (em vez de 20 px e 96 px). O texto de "token sem ficha" deixou de dizer ao jogador que "o mestre pode criar uma". Falta o Design dizer como o cartão deve tratar nomes longos (largura maior, nome acima da foto, etc.).
+
+## Pranchas 33 a 36 aplicadas na ficha (itens a, b, c, d; aguardando validação no app)
+
+Aplicado nas medidas das pranchas 33 (vitais), 34 (barra fixa e faixa), 35 (busca e filtro) e 36 (Role e Rank) nos três tamanhos (920, 520, 390). Os itens **a** a **d** da seção "Pendências para o Design" continuam lá até o Matheus validar no app; depois passam para "Peças entregues".
+
+O que foi feito, resumido: Vitais enchendo a linha (HP com − e + sempre à mostra, os outros números se editam clicando); barra, título e abas fixos com só o conteúdo rolando; faixa "Fichas › Nome" com Salvo/Salvando/Erro, ação de voltar e selo "Gravemente ferido" no cabeçalho; busca sem acento e filtro "Todas / Com nível" com contador e estado vazio; Role como menu com os 10 papéis do livro mais "Outro…" (texto livre até 40 letras) e Rank com − e +. Componentes novos em `client/src/sheetParts.tsx`.
+
+O que difere ou ficou de fora (decidir com o Design ou com o Matheus):
+
+1. **Seletor do catálogo de skills:** continua no lugar de antes. O design quer um popover "Nova" no cabeçalho do bloco ("Adicionar skill do catálogo", selos Livro/Personalizada, "Na ficha"), mas o "Nova" do mestre hoje cria uma skill personalizada. Sem popover até decidir. A busca sem resultado oferece abrir o seletor já preenchido.
+2. **Janela solta:** a barra com a pílula de conexão saiu; a faixa de caminho a substitui. Só aparece aviso quando a conexão cai ou volta.
+3. **Dono da ficha (mestre):** o seletor fica nas ações da faixa no PC e some no celular até a prancha 45.
+4. **Iniciativa e Death Save** ficam ocultos na ficha só de leitura (prancha 36); a prancha 34 os mostra.
+5. **Death Save** ao clicar edita o BODY; editar EMP muda a Humanity para EMP × 10 mais o resto, limitada ao máximo; o HP digitado é limitado ao máximo.
+6. **− e +** substituem o −5 −1 +1 +5 do HP, como na prancha.
+7. **Estado vazio do filtro "Com nível" sem busca:** o texto é meu; a prancha só mostra o caso com busca.

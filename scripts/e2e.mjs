@@ -357,7 +357,7 @@ try {
     "Notas dos jogadores: popup com ferramentas; a privada não chega ao mestre, a compartilhada sim",
   );
   // A ficha das etapas anteriores ainda está aberta sobre a mesa.
-  await player.locator(".sheet-frame-head").getByRole("button", { name: "Fechar" }).click();
+  await player.locator(".sheet-frame").getByRole("button", { name: "Fechar ficha" }).click();
   await player.getByRole("tab", { name: "Notas" }).click();
   await player.locator(".btn", { hasText: "Nova nota" }).first().click();
   const noteDialog = player.getByRole("dialog");

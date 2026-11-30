@@ -213,6 +213,10 @@ export function GmPanel(props: Props) {
           onSave={props.onSaveCharacter}
           onRoll={props.onRoll}
           onClose={() => setOpenSheetId(null)}
+          onFichas={() => {
+            setTab("fichas");
+            setOpenSheetId(null);
+          }}
           onPopout={() => {
             const opened = openSheetWindow(openSheet.id);
             if (opened) setOpenSheetId(null);
