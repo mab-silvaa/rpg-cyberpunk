@@ -58,6 +58,13 @@ describe("backup e restore", () => {
     expect(fs.existsSync(path.join(dataDir, "vtt.db"))).toBe(true);
   });
 
+  it("na restauração, uma pasta backups/ dentro de data/ fica onde está", async () => {
+    const { file } = await createBackup(dataDir, path.join(dataDir, "backups"));
+    const result = restoreBackup(file, dataDir, migrations, { force: true });
+    expect(fs.existsSync(path.join(dataDir, "backups", path.basename(file)))).toBe(true);
+    expect(fs.existsSync(path.join(result.previous!, "backups"))).toBe(false);
+  });
+
   it("recusa arquivo corrompido e zip alheio", () => {
     const bad = path.join(tmp, "ruim.zip");
     fs.writeFileSync(bad, "isto não é um zip");

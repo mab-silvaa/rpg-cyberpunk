@@ -1,16 +1,5 @@
 # Sobe o app e o tunnel da Cloudflare. Rode `npm run setup` uma vez antes, para criar data/ e .env.
 services:
-  # Roda uma vez antes do app e acerta o dono de data/ e backups/. Sem isso, se o Docker criar
-  # uma dessas pastas (como root), o app não consegue gravar nela e o "Salvar" dá erro.
-  perms:
-    image: node:22-alpine
-    user: "0:0"
-    command: chown -R ${HOST_UID:-1000}:${HOST_GID:-1000} /app/data /app/backups
-    volumes:
-      - ./data:/app/data:z
-      - ./backups:/app/backups:z
-    restart: "no"
-
   app:
     build: .
     # Mesmo usuário do seu Linux, para os arquivos em data/ ficarem com você e não com o root.
@@ -19,19 +8,16 @@ services:
     environment:
       PORT: "3000"
       DATA_DIR: /app/data
-      BACKUP_DIR: /app/backups
+      # Dentro de data/: a pasta que o app já consegue gravar, sem mexer em permissão.
+      BACKUP_DIR: /app/data/backups
       TRUST_PROXY: "1"
       TUNNEL_METRICS_URL: http://tunnel:2000/quicktunnel
     volumes:
       # :z ajusta o rótulo do SELinux (Fedora e similares) e não faz nada no Ubuntu e no Debian.
       - ./data:/app/data:z
-      - ./backups:/app/backups:z
     ports:
       # Só a sua máquina enxerga; os jogadores entram pelo tunnel.
       - "127.0.0.1:3000:3000"
-    depends_on:
-      perms:
-        condition: service_completed_successfully
     restart: unless-stopped
 
   tunnel:

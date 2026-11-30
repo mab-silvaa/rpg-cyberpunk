@@ -14,7 +14,6 @@ const force = args.includes("--force");
 const passwordArg = args.find((a) => a.startsWith("--password="))?.slice("--password=".length);
 
 fs.mkdirSync(path.join(root, "data"), { recursive: true });
-fs.mkdirSync(path.join(root, "backups"), { recursive: true });
 
 /** Roda um comando e devolve a saída, ou null se ele não existir ou falhar. */
 function run(cmd, cmdArgs) {

@@ -203,6 +203,8 @@ export function restoreBackup(
       previous = `${dataDir}.before-restore-${stamp(options.now ?? new Date())}`;
       fs.mkdirSync(previous, { recursive: true });
       for (const name of fs.readdirSync(dataDir)) {
+        // No Docker os backups ficam em data/backups: não podem sair do lugar na restauração.
+        if (name === "backups") continue;
         fs.renameSync(path.join(dataDir, name), path.join(previous, name));
       }
     }
