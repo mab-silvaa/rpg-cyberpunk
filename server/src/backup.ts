@@ -21,6 +21,30 @@ export interface BackupResult {
   bytes: number;
 }
 
+/** Confere se dá para gravar em dir (criando a pasta se preciso). Devolve a mensagem do problema, ou null se está tudo certo. */
+export function backupDirProblem(dir: string): string | null {
+  const probe = path.join(dir, `.teste-${process.pid}`);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(probe, "ok");
+    fs.rmSync(probe, { force: true });
+    return null;
+  } catch (err) {
+    return backupErrorMessage(err, dir);
+  }
+}
+
+/** Traduz o erro de gravação do backup para algo que o mestre entende e sabe corrigir. */
+export function backupErrorMessage(err: unknown, dir?: string): string {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code;
+  const where = dir ? ` (${dir})` : "";
+  if (code === "EACCES" || code === "EPERM" || code === "EROFS") {
+    return `O app não tem permissão para gravar na pasta de backups${where}. Veja o README: "Salvar dá erro de permissão".`;
+  }
+  if (code === "ENOSPC") return "O disco do computador está cheio. Libere espaço e tente de novo.";
+  return "Não consegui salvar agora. Tente de novo ou rode npm run backup";
+}
+
 export function stamp(date: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}${p(date.getSeconds())}`;

@@ -116,6 +116,10 @@ O autosave fica no mesmo disco do app: antes de sessões importantes, faça tamb
 
 Faça `npm run backup` antes de cada sessão importante e guarde uma cópia fora do computador. O painel do mestre avisa quando passa de 7 dias sem backup manual. Com Docker, rode no terminal da pasta do projeto: `docker compose exec app node server/dist/cli/backup.js` (o zip aparece em `backups/`).
 
+### "Salvar" dá erro de permissão
+
+Acontece quando a pasta `backups/` (ou `data/`) pertence ao root, por exemplo porque o Docker a criou sozinho. O `docker compose up` já acerta isso sozinho (serviço `perms`). Se mesmo assim falhar, rode na pasta do projeto: `sudo chown -R $USER:$USER data backups`. O motivo exato aparece no toast e em `docker compose logs app`.
+
 ### Restaurar à mão
 
 Pare o app (`docker compose down`), rode `npm run restore -- backups/ARQUIVO.zip --force` (um autosave serve também: `backups/auto/salandra-auto-DATA.zip`) e suba de novo. Os dados anteriores nunca são apagados: ficam em `data.before-restore-DATA/`.

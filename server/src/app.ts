@@ -1,5 +1,5 @@
 import { Pointers } from "./pointers.js";
-import { createBackup, lastBackupAt } from "./backup.js";
+import { backupErrorMessage, createBackup, lastBackupAt } from "./backup.js";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -325,8 +325,9 @@ export function createApp(config: Config, db: Database.Database): AppContext {
         bytes: result.bytes,
       };
       res.status(201).json(body);
-    } catch {
-      fail(res, 500, "Não consegui salvar agora. Tente de novo ou rode npm run backup");
+    } catch (err) {
+      console.error(`Salvar falhou: ${(err as Error).message}`);
+      fail(res, 500, backupErrorMessage(err, config.backupDir));
     }
   });
 

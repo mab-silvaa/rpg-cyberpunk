@@ -3,7 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import { zipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cliDataDir, createBackup, lastBackupAt, restoreBackup } from "../src/backup.js";
+import {
+  backupDirProblem,
+  backupErrorMessage,
+  cliDataDir,
+  createBackup,
+  lastBackupAt,
+  restoreBackup,
+} from "../src/backup.js";
 import { openDatabase } from "../src/db.js";
 
 const migrations = path.resolve(import.meta.dirname, "..", "migrations");
@@ -115,5 +122,21 @@ describe("backup e restore", () => {
     fs.writeFileSync(path.join(root, "data", "vtt.db"), "");
     expect(cliDataDir({}, root)).toBe(path.join(root, "data"));
     expect(cliDataDir({ DATA_DIR: "/x" }, root)).toBe("/x");
+  });
+});
+
+describe("erros ao salvar", () => {
+  it("traduz permissão negada e disco cheio, sem esconder outros erros", () => {
+    const eacces = Object.assign(new Error("x"), { code: "EACCES" });
+    expect(backupErrorMessage(eacces, "/app/backups")).toMatch(/permissão.*\/app\/backups/);
+    expect(backupErrorMessage(Object.assign(new Error("x"), { code: "ENOSPC" }))).toMatch(/cheio/);
+    expect(backupErrorMessage(new Error("outro"))).toMatch(/Não consegui salvar/);
+  });
+
+  it("backupDirProblem aponta pasta onde não dá gravar e aceita pasta boa", () => {
+    expect(backupDirProblem(path.join(tmp, "novas", "backups"))).toBeNull();
+    const file = path.join(tmp, "arquivo");
+    fs.writeFileSync(file, "x");
+    expect(backupDirProblem(path.join(file, "backups"))).toMatch(/Não consegui salvar|permissão/);
   });
 });
