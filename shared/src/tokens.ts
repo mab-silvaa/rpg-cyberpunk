@@ -53,6 +53,11 @@ export interface TokenView {
   hp: { current: number; max: number } | null;
   /** Armadura (SP) da ficha ligada. Só de personagens de jogador (e do mestre): NPC nunca vai ao jogador. */
   sp: { head: number; body: number } | null;
+  /**
+   * Alcance de visão da ficha ligada, em metros (prancha 46). null = sem visão. Só o mestre
+   * recebe; para o jogador vem sempre null.
+   */
+  visionM: number | null;
   /** Nota do mestre (prancha 30). Só o mestre recebe; para o jogador vem sempre vazia. */
   gmNote: string;
 }

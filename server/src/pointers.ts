@@ -4,7 +4,7 @@ import {
   isFogged,
   isPingKind,
   type ClientToServerEvents,
-  type FogState,
+  type FogLike,
   type PingEvent,
   type ServerToClientEvents,
   type SocketData,
@@ -25,7 +25,7 @@ export interface PointerDeps {
   /** Id da cena que os jogadores veem agora (null se o mapa está escondido). Padrão: a ativa. */
   visibleSceneId?: () => number | null;
   /** Fog de uma cena (o servidor decide o que o cursor e o ping do mestre revelam). */
-  fogOf: (sceneId: number) => FogState | null;
+  fogOf: (sceneId: number) => FogLike | null;
 }
 
 /**

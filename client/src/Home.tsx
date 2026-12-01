@@ -9,10 +9,12 @@ import {
   type CombatEvent,
   EVENT_HISTORY_LIMIT,
   isFogged,
+  visionSourcesOf,
   type HistoryItem,
   type ClientToServerEvents,
   maxHp,
   type FogState,
+  type VisionSource,
   type InitiativeView,
   PING_GM_MS,
   PING_GROUP_MS,
@@ -63,9 +65,11 @@ import {
   BarBadges,
   HiddenMapNotice,
   LockStrip,
+  AutoVisionSwitchBar,
   MoveSwitchBar,
   PlayerViewStrip,
   SaveButton,
+  useAutoVisionControl,
   usePlayersMoveControl,
   useSave,
 } from "./TableBar";
@@ -108,6 +112,12 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   const [restoring, setRestoring] = useState(false);
   const [playersMove, setPlayersMove] = useState(true);
   const playersMoveRef = useRef(true);
+  // Visão automática da névoa (prancha 46) e, para o jogador, os círculos de visão que o servidor manda.
+  const [autoVision, setAutoVision] = useState(false);
+  const [serverVision, setServerVision] = useState<VisionSource[]>([]);
+  // Token que este usuário está arrastando agora: o círculo de visão vai junto, sem esperar o servidor.
+  const [liveDrag, setLiveDrag] = useState<{ id: number; x: number; y: number } | null>(null);
+  const autoVisionRef = useRef(false);
   const draggingRef = useRef(false);
   // Menu lateral minimizado (PC): lembrado neste navegador.
   const [sideCollapsed, setSideCollapsed] = useState(() => {
@@ -180,7 +190,15 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       setMapHidden(snapshot.mapHidden);
       playersMoveRef.current = snapshot.playersMove;
       setPlayersMove(snapshot.playersMove);
+      autoVisionRef.current = snapshot.autoVision;
+      setAutoVision(snapshot.autoVision);
+      setServerVision(snapshot.vision);
     });
+    s.on("table:auto-vision", (enabled) => {
+      autoVisionRef.current = enabled;
+      setAutoVision(enabled);
+    });
+    s.on("vision:set", setServerVision);
     s.on("map:hidden", setMapHidden);
     s.on("table:restoring", () => setRestoring(true));
     s.on("table:players-move", (allowed) => {
@@ -295,6 +313,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
 
   const sendTokenMove = useCallback((move: TokenMove) => {
     socketRef.current?.emit("token:move", move);
+    if (autoVisionRef.current) setLiveDrag(move.final ? null : move);
     // Ao soltar, a posição fica valendo aqui na hora; se o servidor recusar, ele corrige.
     if (move.final) {
       setTokens((current) =>
@@ -362,20 +381,34 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   const asPlayer = user.isGm && playerView;
   const mapScene = asPlayer ? (mapHidden ? null : activeScene) : shown;
   const mapFog = asPlayer ? (mapScene ? (fogs[mapScene.id] ?? null) : null) : shownFog;
+  // Visão automática: o jogador usa os círculos que o servidor manda (com a posição que ele já vê
+  // do token, que acompanha o arrasto). O mestre, e a prévia "Ver como jogador", calculam dos tokens.
+  const mapVision = useMemo<VisionSource[] | null>(() => {
+    if (!autoVision) return null;
+    const live = liveDrag ? new Map([[liveDrag.id, liveDrag]]) : undefined;
+    if (user.isGm) return mapScene ? visionSourcesOf(tokens, mapScene, live) : [];
+    return serverVision.map((s) => {
+      const at = live?.get(s.tokenId) ?? tokens.find((token) => token.id === s.tokenId);
+      return at ? { ...s, x: at.x, y: at.y } : s;
+    });
+  }, [autoVision, user.isGm, mapScene, tokens, serverVision, liveDrag]);
   const mapTokens = useMemo(() => {
     if (!asPlayer) return shownTokens;
     if (!mapScene) return [];
-    const fog = fogs[mapScene.id];
+    const fog = autoVision
+      ? { enabled: true, shapes: [], vision: mapVision ?? [] }
+      : fogs[mapScene.id];
     return tokens.filter(
       (t) => t.sceneId === mapScene.id && !t.hidden && !(fog && isFogged(fog, t.x, t.y)),
     );
-  }, [asPlayer, shownTokens, tokens, mapScene, fogs]);
+  }, [asPlayer, shownTokens, tokens, mapScene, fogs, autoVision, mapVision]);
 
   const backup = useSave(show, user.isGm);
   const moveControl = usePlayersMoveControl(playersMove, (allowed) => {
     playersMoveRef.current = allowed;
     setPlayersMove(allowed);
   });
+  const visionControl = useAutoVisionControl(autoVision, setAutoVision);
   const ownsToken = tokens.some((t) => t.ownerId === user.id);
   useEffect(() => {
     announceMove.current = (allowed) => {
@@ -534,6 +567,8 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       selfId={user.id}
       tokens={mapTokens}
       fog={mapFog}
+      autoVision={autoVision}
+      vision={mapVision}
       onFogShape={(shape) => {
         if (shown) void api.addFogShape(shown.id, shape).catch(() => undefined);
       }}
@@ -733,6 +768,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
           {connection}
           <span className="grow" />
           {user.isGm && <MoveSwitchBar move={moveControl} />}
+          {user.isGm && <AutoVisionSwitchBar vision={visionControl} />}
           {user.isGm && (
             <>
               <BarBadges hidden={mapHidden} playerView={asPlayer} />
@@ -857,6 +893,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
                 shownScene={shown}
                 tokens={shownTokens}
                 fog={shownFog}
+                autoVision={autoVision}
                 characters={characters}
                 onCharacterCreated={addCharacter}
                 onCharacterRemoved={removeCharacter}

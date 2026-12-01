@@ -43,6 +43,8 @@ interface Props {
   shownScene: SceneView | null;
   tokens: TokenView[];
   fog: FogState | null;
+  /** Visão automática ligada: a névoa manual fica de lado (prancha 46). */
+  autoVision?: boolean;
   characters: CharacterView[];
   onCharacterCreated: (character: CharacterView) => void;
   onCharacterRemoved: (id: number) => void;
@@ -112,7 +114,7 @@ export function GmPanel(props: Props) {
               previewId={props.previewId}
               onPreview={props.onPreview}
             />
-            <FogPanel scene={props.shownScene} fog={props.fog} />
+            <FogPanel scene={props.shownScene} fog={props.fog} autoVision={props.autoVision} />
             <Panel title="Movimento dos tokens" gm>
               <MoveSwitchRow move={props.playersMove} />
             </Panel>

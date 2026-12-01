@@ -10,11 +10,14 @@ import {
   isTokenShape,
   isFogged,
   maxHp,
+  visionSourcesOf,
   type ApiError,
   type CharacterData,
+  type FogLike,
   type TokenInput,
   type TokenMove,
   type TokenView,
+  type VisionSource,
 } from "@vtt/shared";
 import type { VttServer, VttSocket } from "./app.js";
 import { imageUrl, type Images } from "./images.js";
@@ -64,6 +67,7 @@ const toView = (row: TokenRow): TokenView => {
     row,
     data ? hpOf(data) : null,
     data ? { head: data.headSp, body: data.bodySp } : null,
+    data?.visionM ?? null,
   );
 };
 
@@ -71,6 +75,7 @@ const viewOf = (
   row: TokenRow,
   hp: { current: number; max: number } | null,
   sp: { head: number; body: number } | null,
+  visionM: number | null,
 ): TokenView => ({
   id: row.id,
   sceneId: row.scene_id,
@@ -89,6 +94,7 @@ const viewOf = (
   condition: hp !== null && hp.max > 0 ? conditionOf(hp) : null,
   hp,
   sp,
+  visionM,
   gmNote: row.gm_note ?? "",
 });
 
@@ -195,6 +201,9 @@ export function parseTokenInput(body: unknown, creating: boolean): ParseResult {
   return { ok: true, value };
 }
 
+/** Posição de arrasto sem um "soltou" por tanto tempo deixa de valer. */
+const LIVE_MAX_AGE_MS = 5000;
+
 export type TokenError = "scene" | "image" | "owner" | "character";
 
 export class Tokens {
@@ -217,10 +226,51 @@ export class Tokens {
     return row ? toView(row as TokenRow) : null;
   }
 
+  /** Visão automática ligada? (Prancha 46.) */
+  autoVision(): boolean {
+    return this.scenes.autoVision();
+  }
+
+  /** Posições de tokens que estão sendo arrastados agora: o círculo de visão acompanha o arrasto. */
+  private live = new Map<number, { x: number; y: number; at: number }>();
+
+  /** Guarda a posição de um arrasto em andamento (vale por 5 s, para o caso de a conexão cair). */
+  setLive(id: number, x: number, y: number): void {
+    this.live.set(id, { x, y, at: Date.now() });
+  }
+
+  clearLive(id: number): void {
+    this.live.delete(id);
+  }
+
+  /** Círculos de visão de uma cena, com a posição do arrasto em andamento. */
+  visionSources(sceneId: number, all: TokenView[] = this.list()): VisionSource[] {
+    const scene = this.scenes.byId(sceneId);
+    if (!scene) return [];
+    const now = Date.now();
+    const live = new Map<number, { x: number; y: number }>();
+    for (const [id, at] of this.live) {
+      if (now - at.at > LIVE_MAX_AGE_MS) this.live.delete(id);
+      else live.set(id, at);
+    }
+    return visionSourcesOf(all, scene, live);
+  }
+
+  /**
+   * A fog como vale para os jogadores: com a visão automática ligada, tudo coberto menos os
+   * círculos de visão (as formas manuais são ignoradas); senão, a fog manual da cena.
+   */
+  effectiveFog(sceneId: number, all?: TokenView[]): FogLike | null {
+    if (this.autoVision()) {
+      return { enabled: true, shapes: [], vision: this.visionSources(sceneId, all) };
+    }
+    return this.fog.state(sceneId);
+  }
+
   /** O centro do token está sob fog? */
-  isFogged(token: Pick<TokenView, "sceneId" | "x" | "y">): boolean {
-    const fog = this.fog.state(token.sceneId);
-    return fog !== null && isFogged(fog, token.x, token.y);
+  isFogged(token: Pick<TokenView, "sceneId" | "x" | "y">, fog?: FogLike | null): boolean {
+    const effective = fog === undefined ? this.effectiveFog(token.sceneId) : fog;
+    return effective !== null && isFogged(effective, token.x, token.y);
   }
 
   /**
@@ -234,25 +284,39 @@ export class Tokens {
     return !(fogged ?? this.isFogged(token));
   }
 
-  /** Tokens que este usuário recebe. */
-  visibleTo(user: User): TokenView[] {
+  /** Tokens que este usuário recebe. `all` evita reler o banco quando quem chama já tem a lista. */
+  visibleTo(user: User, all: TokenView[] = this.list()): TokenView[] {
+    // A fog de cada cena é montada uma vez só (com a visão automática, ela depende de todos os tokens).
+    const fogs = new Map<number, FogLike | null>();
+    const fogOf = (sceneId: number): FogLike | null => {
+      if (!fogs.has(sceneId)) fogs.set(sceneId, this.effectiveFog(sceneId, all));
+      return fogs.get(sceneId)!;
+    };
     // forUser tira a nota do mestre e o HP de NPC.
-    return this.list()
-      .filter((token) => this.canSee(user, token))
+    return all
+      .filter((token) =>
+        this.canSee(user, token, user.isGm ? false : this.isFogged(token, fogOf(token.sceneId))),
+      )
       .map((token) => this.forUser(user, token));
   }
 
   /** O que este usuário pode ver do token: jogador não recebe o HP de fichas sem dono (NPCs). */
   forUser(user: User, token: TokenView): TokenView {
     if (user.isGm) return token;
-    // A nota do mestre nunca vai ao jogador, nem vazia de propósito.
-    token = { ...token, gmNote: "" };
+    // A nota do mestre e o alcance de visão nunca vão ao jogador, nem vazios de propósito.
+    token = { ...token, gmNote: "", visionM: null };
     if (token.characterId === null) return token;
     const owner = this.db
       .prepare("SELECT owner_id FROM characters WHERE id = ?")
       .get(token.characterId) as { owner_id: number | null } | undefined;
     // Ficha sem dono (NPC): nem HP nem SP vão ao jogador.
     return owner?.owner_id == null ? { ...token, hp: null, sp: null } : token;
+  }
+
+  /** Círculos de visão que os jogadores recebem: os da cena que eles veem agora. */
+  playerVision(all?: TokenView[]): VisionSource[] {
+    const scene = this.scenes.visibleActive();
+    return scene && this.autoVision() ? this.visionSources(scene.id, all) : [];
   }
 
   byCharacter(characterId: number): TokenView[] {
@@ -456,6 +520,8 @@ export class TokenHub {
     this.io.to("gm").emit("token:upsert", token);
     const fogged = this.tokens.isFogged(token);
     for (const socket of this.players()) this.deliver(socket, token, fogged, "upsert");
+    // Com visão automática, token novo, oculto ou com alcance diferente muda o que os outros veem.
+    this.syncVision();
     this.onChange();
   }
 
@@ -471,6 +537,20 @@ export class TokenHub {
       if (socket.data.user.isGm) socket.emit("token:move", token.id, x, y);
       else this.deliver(socket, next, fogged, "move");
     }
+    // Quem tem visão leva o círculo junto: o que entrou ou saiu dele aparece ou some para os
+    // jogadores, e os círculos novos seguem para o navegador deles.
+    if (token.visionM !== null) this.syncVision();
+  }
+
+  /** Visão automática ligada: confere o que cada jogador vê e manda os círculos de visão. */
+  syncVision(): void {
+    if (!this.tokens.autoVision()) return;
+    this.refresh();
+    this.emitVision();
+  }
+
+  emitVision(): void {
+    this.io.to("players").emit("vision:set", this.tokens.playerVision());
   }
 
   private deliver(
@@ -496,6 +576,7 @@ export class TokenHub {
   remove(id: number): void {
     for (const seen of this.seen.values()) seen.delete(id);
     this.io.emit("token:remove", id);
+    this.syncVision();
     this.onChange();
   }
 
@@ -507,13 +588,15 @@ export class TokenHub {
       this.seen.set(socket.id, new Set(list.map((t) => t.id)));
       socket.emit("tokens:set", list);
     }
+    this.emitVision();
   }
 
   /** A fog mudou: manda só a diferença (quem ficou à vista, quem sumiu). */
   refresh(): void {
+    const all = this.tokens.list();
     for (const socket of this.players()) {
       const seen = this.seen.get(socket.id) ?? new Set<number>();
-      const now = this.tokens.visibleTo(socket.data.user);
+      const now = this.tokens.visibleTo(socket.data.user, all);
       const ids = new Set(now.map((t) => t.id));
       for (const token of now) if (!seen.has(token.id)) socket.emit("token:upsert", token);
       for (const id of seen) if (!ids.has(id)) socket.emit("token:remove", id);
@@ -657,6 +740,9 @@ export function registerTokenSocket(
     const pos = move.final
       ? tokens.move(token.id, move.x, move.y)!
       : tokens.clampedPosition(token, move.x, move.y);
+    // O círculo de visão acompanha o arrasto; ao soltar, vale a posição gravada.
+    if (move.final) tokens.clearLive(token.id);
+    else tokens.setLive(token.id, pos.x, pos.y);
     hub.moved(token, pos.x, pos.y, socket.id);
     // Se o servidor ajustou a posição (ficou fora do mapa), o próprio autor também precisa saber.
     if (move.final && (pos.x !== move.x || pos.y !== move.y)) {

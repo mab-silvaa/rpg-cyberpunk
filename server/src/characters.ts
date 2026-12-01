@@ -51,6 +51,7 @@ const PATCHABLE: (keyof CharacterData)[] = [
   "lifepath",
   "notes",
   "maxOverrides",
+  "visionM",
 ];
 
 export class Characters {
@@ -82,9 +83,11 @@ export class Characters {
   }
 
   /** Cria uma ficha. Devolve "owner" se o dono não existe. */
-  create(ownerId: number | null, data?: unknown): CharacterView | "owner" {
+  create(ownerId: number | null, data?: unknown, asGm = true): CharacterView | "owner" {
     if (ownerId !== null && !this.users.byId(ownerId)) return "owner";
     const sheet = sanitizeCharacter(data);
+    // O alcance de visão é do mestre: ficha criada pelo jogador nasce sem visão.
+    if (!asGm) sheet.visionM = null;
     const result = this.db
       .prepare("INSERT INTO characters (owner_id, data) VALUES (?, ?)")
       .run(ownerId, JSON.stringify(sheet));
@@ -127,6 +130,8 @@ export class Characters {
     const merged: Record<string, unknown> = { ...current.data };
     for (const key of PATCHABLE) if (key in incoming) merged[key] = incoming[key];
     const data = sanitizeCharacter(merged);
+    // Só o mestre decide até onde a névoa abre em volta do token.
+    if (!asGm) data.visionM = current.data.visionM;
     if (!asGm && this.catalog && "skills" in incoming) {
       data.skills = this.restrictSkills(data.skills, current.data.skills);
     }
@@ -205,7 +210,7 @@ export function registerCharacterRoutes(deps: {
     } else if (characters.ownedBy(user.id).length > 0) {
       return fail(res, 409, "Você já tem uma ficha");
     }
-    const created = characters.create(ownerId, body.data);
+    const created = characters.create(ownerId, body.data, user.isGm);
     if (created === "owner") return fail(res, 400, "Esse jogador não existe mais");
     hub.update(created);
     res.status(201).json(created);

@@ -4,6 +4,7 @@ import type { InitiativeView } from "./initiative.js";
 import type { RollReply, RollRequest, RollResult } from "./dice.js";
 import type { CombatEvent } from "./events.js";
 import type { TokenMove, TokenView } from "./tokens.js";
+import type { VisionSource } from "./vision.js";
 import type { CursorPoint, PingEvent, PingReply, PingRequest } from "./pointers.js";
 
 export const APP_NAME = "Salandra Cyberpunk";
@@ -173,6 +174,13 @@ export interface StateSnapshot {
   mapHidden: boolean;
   /** Os jogadores podem mover o próprio token? (Prancha 37: o mestre trava e libera.) */
   playersMove: boolean;
+  /** Visão automática da névoa ligada? (Prancha 46: o mestre liga e desliga na barra de cima.) */
+  autoVision: boolean;
+  /**
+   * Círculos de visão da cena que os jogadores veem (sem nomes). Só valem com a visão automática
+   * ligada; o mestre os calcula no próprio navegador a partir dos tokens.
+   */
+  vision: VisionSource[];
 }
 
 /** Eventos que o cliente envia ao servidor. */
@@ -212,6 +220,10 @@ export interface ServerToClientEvents {
   "map:hidden": (hidden: boolean) => void;
   /** O mestre travou ou liberou o movimento dos tokens dos jogadores. */
   "table:players-move": (allowed: boolean) => void;
+  /** O mestre ligou ou desligou a visão automática da névoa. */
+  "table:auto-vision": (enabled: boolean) => void;
+  /** Os círculos de visão mudaram (um token se moveu, ganhou ou perdeu visão). Só jogadores. */
+  "vision:set": (sources: VisionSource[]) => void;
   /** O mestre está restaurando um save: o servidor desconecta os jogadores em seguida. */
   "table:restoring": () => void;
   /** Régua de outro jogador; null quando ele a solta. */
@@ -273,6 +285,7 @@ export const MAX_IMAGE_SIDE = 8192;
 export * from "./measure.js";
 export * from "./tokens.js";
 export * from "./fog.js";
+export * from "./vision.js";
 export * from "./dice.js";
 export * from "./events.js";
 export * from "./character.js";

@@ -157,6 +157,21 @@ export class Scenes {
       .run(allowed ? "1" : "0");
   }
 
+  /** Visão automática da névoa (prancha 46; vale para a mesa toda; padrão: desligada). */
+  autoVision(): boolean {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'auto_vision'").get() as
+      { value: string } | undefined;
+    return row?.value === "1";
+  }
+
+  setAutoVision(enabled: boolean): void {
+    this.db
+      .prepare(
+        "INSERT INTO meta (key, value) VALUES ('auto_vision', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      )
+      .run(enabled ? "1" : "0");
+  }
+
   /** A cena que os jogadores veem agora: a ativa, a não ser que o mapa esteja escondido. */
   visibleActive(): SceneSummary | null {
     return this.isHidden() ? null : this.active();

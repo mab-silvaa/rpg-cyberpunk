@@ -15,6 +15,7 @@ import type {
   CombatEvent,
   StateSnapshot,
   TokenView,
+  VisionSource,
 } from "@vtt/shared";
 import type { VttSocket } from "./app.js";
 import type { Config } from "./config.js";
@@ -38,6 +39,8 @@ export interface MapDeps {
   onMapHiddenChange: () => void;
   /** O mestre travou ou liberou o movimento dos tokens dos jogadores (prancha 37). */
   onPlayersMoveChange: (allowed: boolean) => void;
+  /** O mestre ligou ou desligou a visão automática da névoa. */
+  onAutoVisionChange: (enabled: boolean) => void;
 }
 
 const fail = (res: Response, status: number, error: string): void => {
@@ -121,6 +124,21 @@ export function registerMapRoutes(deps: MapDeps): {
     res.json({ allowed });
   });
 
+  app.get("/api/map/auto-vision", requireGm, (_req, res) => {
+    res.json({ enabled: scenes.autoVision() });
+  });
+
+  // "Visão automática": a névoa dos jogadores revela um círculo em volta de cada token com visão.
+  app.put("/api/map/auto-vision", requireGm, (req, res) => {
+    const enabled = (req.body as { enabled?: unknown } | undefined)?.enabled;
+    if (typeof enabled !== "boolean") return fail(res, 400, "enabled deve ser verdadeiro ou falso");
+    if (enabled !== scenes.autoVision()) {
+      scenes.setAutoVision(enabled);
+      deps.onAutoVisionChange(enabled);
+    }
+    res.json({ enabled });
+  });
+
   app.get("/api/scenes", requireGm, (_req, res) => {
     res.json(scenes.list());
   });
@@ -179,6 +197,8 @@ export function snapshotFor(
   initiative: InitiativeView,
   mapHidden = false,
   playersMove = true,
+  autoVision = false,
+  vision: VisionSource[] = [],
 ): StateSnapshot {
   return {
     scene: scene ? toView(scene) : null,
@@ -191,6 +211,8 @@ export function snapshotFor(
     initiative,
     mapHidden,
     playersMove,
+    autoVision,
+    vision,
   };
 }
 

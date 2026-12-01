@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type Konva from "konva";
 import {
   Circle,
@@ -33,6 +41,7 @@ import {
   type SceneView,
   type TokenMove,
   type TokenView,
+  type VisionSource,
 } from "@vtt/shared";
 import { FogLayer } from "./FogLayer";
 import { PointerLayer } from "./PointerLayer";
@@ -46,6 +55,7 @@ import {
 } from "./PingWheel";
 import { userColor, type CursorEntry, type PingEntry, type PointerSettings } from "./pointers";
 import { TokenShape } from "./TokenShape";
+import { VisionRings } from "./VisionRings";
 import { useImageState } from "./useImage";
 import { fitView, zoomAt, zoomBy, type View } from "./view";
 import { Icon, type IconName } from "./icons";
@@ -285,6 +295,10 @@ interface Props {
   preparing?: boolean;
   /** O mestre mudou a suavidade da borda da névoa desta cena (em quadrados do grid). */
   onFogBlur?: (blur: number) => void;
+  /** Visão automática da névoa ligada? (Prancha 46: no lugar da névoa manual.) */
+  autoVision?: boolean;
+  /** Jogador (ou "Ver como jogador"): círculos de visão que abrem a névoa. */
+  vision?: readonly VisionSource[] | null;
 }
 
 /** Balão do mapa quando o jogador tenta mover o token com os tokens travados (prancha 37). */
@@ -377,6 +391,8 @@ export function MapView({
   onDragActive,
   preparing = false,
   onFogBlur,
+  autoVision = false,
+  vision = null,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -489,7 +505,13 @@ export function MapView({
     return true;
   };
 
-  const fogOn = isGm && !viewOnly && fog?.enabled === true;
+  // Visão automática: o mestre vê o mapa limpo, com o campo de visão de cada token em pontilhado;
+  // as ferramentas da névoa manual ficam de lado até ele desligar.
+  const gmSources = useMemo(
+    () => (autoVision && isGm ? (vision ?? []) : []),
+    [autoVision, isGm, vision],
+  );
+  const fogOn = isGm && !viewOnly && !autoVision && fog?.enabled === true;
   const fogTool = fogOn ? fogToolInfo(tool) : null;
   const brushPx = tool === "pincel-cobrir" ? settings.coverPx : settings.revealPx;
   const brushSize = clampSize(brushPx ?? scene?.gridPx ?? 70);
@@ -825,7 +847,11 @@ export function MapView({
     pointers.onCursor(sceneId, p.x, p.y);
     if (isGm) {
       // Prévia: o mestre vê onde está o próprio cursor quando os jogadores não o veem.
-      const hidden = fog ? isFogged(fog, p.x, p.y) : false;
+      const hidden = autoVision
+        ? isFogged({ enabled: true, shapes: [], vision: gmSources }, p.x, p.y)
+        : fog
+          ? isFogged(fog, p.x, p.y)
+          : false;
       setSelfGhost(hidden ? p : null);
     }
   };
@@ -1124,14 +1150,31 @@ export function MapView({
                 />
               </>
             )}
-            {fog?.enabled && (
-              <FogLayer
-                shapes={fog.shapes}
-                map={map}
-                translucent={isGm}
-                gridPx={scene.gridPx}
-                blur={fog.blur}
-              />
+            {autoVision ? (
+              isGm ? (
+                gmSources.length > 0 && (
+                  <VisionRings sources={gmSources} tokens={tokens} map={map} scale={view.scale} />
+                )
+              ) : (
+                <FogLayer
+                  shapes={[]}
+                  map={map}
+                  translucent={false}
+                  gridPx={scene.gridPx}
+                  blur={fog?.blur ?? 0}
+                  vision={vision ?? []}
+                />
+              )
+            ) : (
+              fog?.enabled && (
+                <FogLayer
+                  shapes={fog.shapes}
+                  map={map}
+                  translucent={isGm}
+                  gridPx={scene.gridPx}
+                  blur={fog.blur}
+                />
+              )
             )}
             {[...tokens]
               .sort((a, b) => {
