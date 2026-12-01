@@ -34,7 +34,7 @@ import {
   type TunnelInfo,
   type User,
 } from "@vtt/shared";
-import { api } from "./api";
+import { ApiFailure, api } from "./api";
 import { DiceBar, useDice } from "./DicePanel";
 import { GmPanel } from "./GmPanel";
 import { Icon } from "./icons";
@@ -55,6 +55,8 @@ import { useUnseen } from "./useUnseen";
 import { HistoryContext, type HistoryActions } from "./historyContext";
 import { Vital } from "./CharacterSheet";
 import { RenameDialog } from "./Rename";
+import { PlayerRestoring } from "./Saves";
+import { useNarrowScreen } from "./useNarrow";
 import { Alert, Badge, Button, IconButton, MoreMenu, useToast, type MenuItem } from "./ui";
 import {
   BackupBanner,
@@ -67,19 +69,6 @@ import {
   usePlayersMoveControl,
   useSave,
 } from "./TableBar";
-
-/** Celular em pé: tela estreita, onde mexer no mapa seria impreciso. */
-function useNarrowScreen(): boolean {
-  const query = "(max-width: 700px)";
-  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const update = () => setNarrow(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  return narrow;
-}
 
 type Status = "conectando" | "conectado" | "desconectado";
 type VttSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -115,6 +104,8 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   const [mapHidden, setMapHidden] = useState(false);
   const [playerView, setPlayerView] = useState(false);
   // Os jogadores podem mover o próprio token? O mestre trava e libera (prancha 37).
+  // O mestre está restaurando um save: o jogador vê a tela de espera (prancha 47).
+  const [restoring, setRestoring] = useState(false);
   const [playersMove, setPlayersMove] = useState(true);
   const playersMoveRef = useRef(true);
   const draggingRef = useRef(false);
@@ -165,7 +156,13 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       setStatus("desconectado");
       // O servidor fechou a conexão de propósito (por exemplo, o mestre expulsou este jogador).
       // Se a sessão não vale mais, volta para a entrada.
-      if (reason === "io server disconnect") api.me().catch(onLogout);
+      if (reason === "io server disconnect") {
+        api.me().catch((e: unknown) => {
+          // 503: o mestre está restaurando um save (prancha 47); a tela de espera cuida do resto.
+          if (e instanceof ApiFailure && e.status === 503) setRestoring(true);
+          else onLogout();
+        });
+      }
     });
     s.on("connect_error", (error) => {
       if (error.message === "unauthorized") onLogout();
@@ -185,6 +182,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       setPlayersMove(snapshot.playersMove);
     });
     s.on("map:hidden", setMapHidden);
+    s.on("table:restoring", () => setRestoring(true));
     s.on("table:players-move", (allowed) => {
       const was = playersMoveRef.current;
       playersMoveRef.current = allowed;
@@ -626,6 +624,8 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     onSeeHistory: () => setPlayerTab("historico"),
   };
 
+  if (restoring && !user.isGm) return <PlayerRestoring />;
+
   // Celular do jogador: mapa em cima, conteúdo no meio, quatro destinos embaixo.
   if (narrow && !user.isGm) {
     return (
@@ -876,6 +876,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
                 openSheetId={gmSheetId}
                 onOpenSheet={setGmSheetId}
                 playersMove={moveControl}
+                backup={backup}
               />
             ) : (
               <>

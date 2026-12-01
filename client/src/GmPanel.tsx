@@ -28,7 +28,8 @@ import { ScenesPanel } from "./ScenesPanel";
 import { TokensPanel } from "./TokensPanel";
 import { GmSheetsPanel, HistoryPanel, SheetOverlay } from "./Summary";
 import { Button, ErrorText, Panel, Tabs, type TabItem } from "./ui";
-import { MoveSwitchRow, type PlayersMove } from "./TableBar";
+import { MoveSwitchRow, type Backup, type PlayersMove } from "./TableBar";
+import { SavesPopup, takeRestoredNotice } from "./Saves";
 import { openSheetWindow } from "./SheetWindow";
 import { useUnseen } from "./useUnseen";
 
@@ -63,6 +64,8 @@ interface Props {
   onOpenSheet: (id: number | null) => void;
   /** "Jogadores movem tokens": o mesmo ajuste da barra, aqui com a explicação completa. */
   playersMove: PlayersMove;
+  /** O "Salvar" da barra de cima: a tela Saves usa o mesmo. */
+  backup: Backup;
 }
 
 type GmTab = "cena" | "tokens" | "combate" | "notas" | "mesa" | "fichas" | "skills" | "historico";
@@ -83,6 +86,9 @@ export function GmPanel(props: Props) {
   const [tab, setTab] = useState<GmTab>("cena");
   const { openSheetId, onOpenSheet: setOpenSheetId } = props;
   const [sheetsError, setSheetsError] = useState<string>();
+  // Depois de restaurar a página recarrega: o popup volta aberto com o aviso verde.
+  const [restored] = useState(takeRestoredNotice);
+  const [savesOpen, setSavesOpen] = useState(restored !== null);
   const unseenRolls = useUnseen(props.history, tab === "historico");
   const openSheet = props.characters.find((c) => c.id === openSheetId);
 
@@ -160,12 +166,24 @@ export function GmPanel(props: Props) {
           </>
         )}
         {tab === "mesa" && (
-          <PlayersPanel
-            self={self}
-            players={props.players}
-            mutedPings={props.mutedPings}
-            onMutePings={props.onMutePings}
-          />
+          <>
+            <PlayersPanel
+              self={self}
+              players={props.players}
+              mutedPings={props.mutedPings}
+              onMutePings={props.onMutePings}
+            />
+            <Panel title="Saves" gm>
+              <p className="details">
+                Os saves manuais e automáticos da mesa. Restaurar volta a mesa a um deles.
+              </p>
+              <div className="actions">
+                <Button icon="restore" size="sm" onClick={() => setSavesOpen(true)}>
+                  Abrir saves
+                </Button>
+              </div>
+            </Panel>
+          </>
         )}
         {tab === "fichas" && (
           <>
@@ -186,6 +204,9 @@ export function GmPanel(props: Props) {
         {tab === "skills" && <SkillsPanel />}
         {tab === "historico" && <HistoryPanel items={props.history} selfId={self.id} isGm />}
       </div>
+      {savesOpen && (
+        <SavesPopup backup={props.backup} restored={restored} onClose={() => setSavesOpen(false)} />
+      )}
       {openSheet && (
         <SheetOverlay
           character={openSheet}

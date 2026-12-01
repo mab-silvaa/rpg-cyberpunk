@@ -120,6 +120,10 @@ Faça `npm run backup` antes de cada sessão importante e guarde uma cópia fora
 
 No Docker os backups ficam em `data/backups/`, dentro da pasta que o app já grava, então não precisa mexer em permissão. Se mesmo assim falhar, o motivo exato aparece no toast e em `docker compose logs app`.
 
+### Restaurar pela tela Saves
+
+No painel do mestre, aba Mesa, "Abrir saves" lista os saves manuais e automáticos. "Restaurar" pede confirmação, desconecta os jogadores, guarda o estado de agora como um save "Antes de restaurar" (dá para voltar) e reinicia o app com o save escolhido, sem derrubar o Docker. Os jogadores entram de novo pelo link.
+
 ### Restaurar à mão
 
 Pare o app (`docker compose down`), rode `npm run restore -- backups/ARQUIVO.zip --force` (no Docker, `data/backups/ARQUIVO.zip`; um autosave serve também: `auto/salandra-auto-DATA.zip`) e suba de novo. Os dados anteriores nunca são apagados: ficam em `data.before-restore-DATA/`.

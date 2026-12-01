@@ -23,6 +23,9 @@ import type {
   TokenView,
   BackupSaved,
   BackupStatus,
+  RestoreStarted,
+  RestoreStatus,
+  SavesList,
   TunnelInfo,
   User,
 } from "@vtt/shared";
@@ -95,6 +98,11 @@ export const api = {
   /** "Jogadores movem tokens": trava ou libera o movimento dos jogadores (prancha 37). */
   setPlayersMove: (allowed: boolean) =>
     request<{ allowed: boolean }>("PUT", "/api/map/players-move", { allowed }),
+  /** Tela "Saves" (prancha 47): lista os saves e restaura um. */
+  saves: () => request<SavesList>("GET", "/api/saves").then((r) => r.saves),
+  restoreSave: (id: string) =>
+    request<RestoreStarted>("POST", `/api/saves/${encodeURIComponent(id)}/restore`),
+  restoreStatus: () => request<RestoreStatus>("GET", "/api/saves/restore-status"),
   backupStatus: () => request<BackupStatus>("GET", "/api/backup-status"),
   tunnel: () => request<TunnelInfo>("GET", "/api/tunnel"),
   scenes: () => request<SceneSummary[]>("GET", "/api/scenes"),
