@@ -36,15 +36,23 @@ function paintHard(
   map: { width: number; height: number },
   factor: number,
   hatch: boolean,
+  /** Margem de fog (em pixels do bitmap) ao redor do mapa; o desfoque não clareia a beira do mapa. */
+  pad = 0,
 ): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
+  ctx.translate(pad, pad);
   ctx.scale(factor, factor);
   const paint = hatch ? hatchPattern(ctx) : FOG_PLAYER_COLOR;
   ctx.fillStyle = paint;
-  ctx.fillRect(0, 0, map.width, map.height);
+  ctx.fillRect(
+    -pad / factor,
+    -pad / factor,
+    map.width + (2 * pad) / factor,
+    map.height + (2 * pad) / factor,
+  );
   for (const shape of shapes) {
     ctx.globalCompositeOperation = shape.mode === "reveal" ? "destination-out" : "source-over";
     ctx.fillStyle = paint;
@@ -77,31 +85,50 @@ export function canBlur(): boolean {
   }
 }
 
-/** Mapa de bits pequeno com a fog dura (opaca) e depois desfocada: a "borda mole". */
+/**
+ * Mapa de bits pequeno com a opacidade da fog que sobra depois da borda suave, sempre para FORA da
+ * área revelada (prancha 48): dentro do que o mestre revelou a fog vale 0, e do limite para fora ela
+ * sobe de 0 a 100% ao longo de `radiusPx` (pixels do mapa). Assim salas e corredores pequenos não
+ * escurecem por dentro.
+ *
+ * Conta: com `b` = fog dura desfocada (vale 0,5 exatamente no limite), a opacidade é
+ * `clamp(2b - 1)`, que é 0 no limite e 1 a um raio de distância, e nunca passa da fog dura.
+ */
 function softMask(
   shapes: FogShape[],
   map: { width: number; height: number },
   factor: number,
-  sigmaPx: number,
+  radiusPx: number,
 ): HTMLCanvasElement | null {
   const soft = Math.min(factor, SOFT_MAX_SIDE / Math.max(map.width, map.height));
+  const sigma = (radiusPx / 2) * soft;
+  const pad = Math.ceil(sigma * 3) + 2;
+  const w = Math.max(1, Math.round(map.width * soft));
+  const h = Math.max(1, Math.round(map.height * soft));
   const hard = document.createElement("canvas");
-  hard.width = Math.max(1, Math.round(map.width * soft));
-  hard.height = Math.max(1, Math.round(map.height * soft));
-  paintHard(hard, shapes, map, soft, false);
+  hard.width = w + 2 * pad;
+  hard.height = h + 2 * pad;
+  paintHard(hard, shapes, map, soft, false, pad);
   const blurred = document.createElement("canvas");
   blurred.width = hard.width;
   blurred.height = hard.height;
-  const bctx = blurred.getContext("2d");
+  const bctx = blurred.getContext("2d", { willReadFrequently: true });
   if (!bctx) return null;
-  bctx.filter = `blur(${(sigmaPx * soft).toFixed(2)}px)`;
+  bctx.filter = `blur(${sigma.toFixed(2)}px)`;
   bctx.drawImage(hard, 0, 0);
-  // O blur vale 0,5 exatamente na borda; somado a si mesmo (no bitmap pequeno, que é barato),
-  // chega a 100% ali e desce até 0 do lado revelado.
-  bctx.filter = "none";
-  bctx.globalCompositeOperation = "lighter";
-  bctx.drawImage(blurred, 0, 0);
-  return blurred;
+  const data = bctx.getImageData(pad, pad, w, h);
+  const px = data.data;
+  for (let i = 3; i < px.length; i += 4) {
+    const b = px[i]! / 255;
+    px[i] = Math.round(Math.min(1, Math.max(0, 2 * b - 1)) * 255);
+  }
+  const out = document.createElement("canvas");
+  out.width = w;
+  out.height = h;
+  const octx = out.getContext("2d");
+  if (!octx) return null;
+  octx.putImageData(data, 0, 0);
+  return out;
 }
 
 /**
@@ -111,10 +138,10 @@ function softMask(
  * a borda ganha `blur` quadrados do grid de suavidade (0 = borda dura) quando o navegador sabe
  * desfocar.
  *
- * O desfoque NUNCA clareia o que está coberto para o jogador: primeiro entra uma camada borrada,
- * mais forte (a borda mole fica só do lado revelado), e por cima a fog dura, 100% opaca onde o
- * mestre cobriu. Assim a camada mole só pode escurecer a área revelada perto da borda, nunca
- * mostrar o escondido.
+ * A borda fica sempre para fora da área revelada: primeiro entra a fog dura (100% opaca onde o
+ * mestre cobriu, 0 onde revelou, no tamanho cheio) e depois a máscara suave a multiplica. Como a
+ * máscara só pode tirar opacidade da fog dura, a área revelada nunca escurece e o escondido só
+ * clareia no degradê, ao lado do limite.
  */
 export function drawFog(
   canvas: HTMLCanvasElement,
@@ -125,27 +152,16 @@ export function drawFog(
   gridPx?: number,
   blur = 0,
 ): void {
-  const sigma = gridPx ? gridPx * blur : 0;
-  const soft = sigma > 0 && canBlur();
-  if (!soft) return paintHard(canvas, shapes, map, factor, hatch);
-  const mask = softMask(shapes, map, factor, sigma);
-  if (!mask) return paintHard(canvas, shapes, map, factor, hatch);
+  const radius = gridPx ? gridPx * blur : 0;
+  const soft = radius > 0 && canBlur();
+  paintHard(canvas, shapes, map, factor, hatch);
+  if (!soft) return;
+  const mask = softMask(shapes, map, factor, radius);
+  if (!mask) return;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   ctx.imageSmoothingQuality = "high";
-  if (hatch) {
-    // Mestre: a hachura toma a forma da máscara mole.
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(mask, 0, 0, canvas.width, canvas.height);
-    ctx.globalCompositeOperation = "source-in";
-    ctx.fillStyle = hatchPattern(ctx);
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.globalCompositeOperation = "source-over";
-    return;
-  }
-  paintHard(canvas, shapes, map, factor, false);
-  // Por baixo da fog dura: onde ela é opaca nada muda; só a área revelada ganha a borda mole.
-  ctx.globalCompositeOperation = "destination-over";
+  ctx.globalCompositeOperation = "destination-in";
   ctx.drawImage(mask, 0, 0, canvas.width, canvas.height);
   ctx.globalCompositeOperation = "source-over";
 }

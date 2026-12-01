@@ -68,13 +68,12 @@ Como usar a lista:
   - Onde: aba Notas do mestre e do jogador (`NotesPanel.tsx`).
   - Desenhar: o modal (tamanho no PC, tela cheia no celular, fechar por ✕, Esc e clique no fundo, o que fazer se há texto não salvo), a barra de ferramentas (estados ativo, desativado, foco, atalhos), os estados salva / salvando / erro, a nota vazia, a lista de notas, o seletor **"Compartilhada com o mestre" ou "Privada"** do jogador (selo, cadeado, aviso de que o mestre nunca vê as privadas) e o selo na lista de notas.
   - Hoje: lista de notas e um editor de texto simples dentro do painel, com título, "Ver formatado" (markdown), salvamento automático depois de 0,8 s. A thread de notas dos jogadores está montando uma versão provisória do modal com as peças existentes; vale conferir e substituir.
-- [ ] **i. Fog com blur alto nas bordas**
+- [ ] **i. Fog com blur alto nas bordas** (valor final e borda para fora: prancha 48, ver "Fog (42, 43 e 48)" abaixo)
   - **Desenhado (prancha 42) e montado no app; falta validar.** O que ficou diferente do desenho está em "Pranchas 37 a 43", abaixo.
   - O quê: as bordas da névoa ficam bem suavizadas (blur forte) em vez de corte seco.
   - Onde: camada de fog do mapa (`FogLayer.tsx`), vista do jogador, vista do mestre (névoa a 55 %) e a prévia "Ver como jogador".
   - Desenhar: o raio do blur (em px ou em quadrados da grade, e se acompanha o zoom), como a borda fica em revelar e cobrir com pincel e com retângulo, cena escura e clara, o contraste mínimo para o mestre enxergar o limite real, se o mestre ajusta o blur (ver item **j**, popover da ferramenta) e a miniatura de cena.
   - Hoje: a névoa tem borda dura (opacidade 1 sem desfoque); a thread de notas e ajustes está acrescentando um blur provisório, para ser substituído pelo valor do Design.
-  - Atualização: o padrão da cena agora é 2 quadrados de suavidade (opções 0, 1, 2 e 3), bem visível na vista do jogador; o desfoque é medido em quadrados do grid, então acompanha o zoom. Falta o Design confirmar o valor.
 
 ### Ferramentas e menus do mapa
 
@@ -254,10 +253,10 @@ O que foi feito, resumido: Vitais enchendo a linha (HP com − e + sempre à mos
 
 O que difere ou ficou de fora (decidir com o Design ou com o Matheus):
 
-1. **Seletor do catálogo de skills:** continua no lugar de antes. O design quer um popover "Nova" no cabeçalho do bloco ("Adicionar skill do catálogo", selos Livro/Personalizada, "Na ficha"), mas o "Nova" do mestre hoje cria uma skill personalizada. Sem popover até decidir. A busca sem resultado oferece abrir o seletor já preenchido.
+1. **Seletor do catálogo de skills:** o botão do cabeçalho do bloco passou a se chamar "Adicionar" (prancha 48) e abre o seletor do catálogo; o "Nova skill" que criava uma skill avulsa na ficha saiu (o mestre cria skills no catálogo, aba Skills). Ainda não é o popover do desenho (selos Livro/Personalizada, "Na ficha"): o seletor segue no lugar de antes.
 2. **Janela solta:** a barra com a pílula de conexão saiu; a faixa de caminho a substitui. Só aparece aviso quando a conexão cai ou volta.
-3. **Dono da ficha (mestre):** o seletor fica nas ações da faixa no PC e some no celular até a prancha 45.
-4. **Iniciativa e Death Save** ficam ocultos na ficha só de leitura (prancha 36); a prancha 34 os mostra.
+3. **Dono da ficha (mestre):** no PC o seletor fica nas ações da faixa; no celular há a linha "Dono" de 52 px logo abaixo do caminho, com a folha de baixo "Dono de …" (prancha 45, seção 05; prancha 48). A folha não tem o aviso "pede confirmação" para quem já tem ficha, porque o app não limita a uma ficha por jogador.
+4. **Iniciativa e Death Save** ficam ocultos na ficha só de leitura, inclusive o botão "Rolar" do cartão de Death Save (prancha 48, decidido).
 5. **Death Save** ao clicar edita o BODY; editar EMP muda a Humanity para EMP × 10 mais o resto, limitada ao máximo; o HP digitado é limitado ao máximo.
 6. **− e +** substituem o −5 −1 +1 +5 do HP, como na prancha.
 7. **Estado vazio do filtro "Com nível" sem busca:** o texto é meu; a prancha só mostra o caso com busca.
@@ -272,12 +271,12 @@ Montadas no app, ainda para validar. O que o desenho pediu e o app não faz, ou 
 - **Autor do dano (38):** "acertou", a arma e "ataque de {nome}" aparecem quando o servidor já guarda `source`, mas **dados da rolagem, o atalho "Ver rolagem" e o selo "Desfeito pelo mestre" não existem**: hoje uma rolagem de ataque não aplica dano nem liga a rolagem ao acontecimento, e não há desfazer. Também não existe "Origem oculta" com a origem real para o mestre (o app esconde a origem do ajuste do mestre para os jogadores, mas não deixa o mestre marcar "ocultar a origem" de propósito, como numa armadilha). Cada um desses é um recurso novo.
 - **Notas (41):** o editor continua sendo uma caixa de texto em Markdown com a barra de oito comandos que insere as marcas (negrito, itálico, título, lista, lista numerada, citação, linha divisória, link), e o botão "Ver formatado" fica ao lado (não está no desenho, foi mantido para dar para ver o resultado). Um editor que mostra a formatação enquanto se digita (como o desenho) exigiria trocar a caixa de texto por um editor rico, o que é um trabalho à parte. No celular o modal é tela cheia, mas o menu "Mais" (excluir, privacidade) não foi montado: o seletor de privacidade fica no topo e excluir continua na lista.
 - **Notas (41), lista:** a lista de notas segue como era (painéis "Minhas notas" e "Compartilhadas"); o desenho novo da lista (título, primeira linha, hora, selo) não foi montado.
-- **Fog (42):** o raio é o desvio padrão do desfoque, em quadrados da grade (0, 0,25, 0,5, 1 ou 2; padrão 0,5), e vale para a cena inteira. A borda mole fica só do lado revelado, para o desfoque nunca clarear o que está coberto. No Safari antigo, que não desfoca no canvas, a borda continua dura. A miniatura de cena não mostra a névoa.
+- **Fog (42, 43 e 48):** o raio é medido em quadrados da grade (0, 0,25, 0,5, 1 ou 2; **padrão 0,25**) e vale para a cena inteira. A borda fica **sempre do lado de fora da área revelada**: o que o mestre revelou fica 100 % visível, e o degradê da névoa começa no limite e vai para fora ao longo do raio (a névoa só clareia no degradê). Com 0,5 ou mais a luz passa por paredes finas; o popover mostra a frase "Com 0,5 casa ou mais, a luz passa por paredes finas. Pinte rente à parede." com o estilo de dica existente (a prancha não desenha o aviso). Não foi feito o mínimo de 6 px na tela: o bitmap da névoa não depende do zoom. A linha de limite do mestre passa a marcar o limite revelado. Migração 018: cenas em 0,5 (padrão antigo) passam para 0,25.
 - **Menu lateral minimizável (item g)** e o desenho do celular para as ferramentas do mapa seguem como estavam.
 
 **Diferenças e decisões**
 
-- **Paleta (40):** o app já tinha vermelho, magenta, menta e cinza, tirados de `danger`, `gm`, `ok` e do texto suave (`#FF5C6C`, `#FF4FA8`, `#3DDC97`, `#A3ACC7`). O Design propôs outros tons (`#E8453C`, `#D65CFF`, `#3DDCB0`, `#8A93AD`) justamente para não repetir as cores de estado; **o app adotou as onze cores do desenho**, incluindo Lima, Azul, Rosa e Branco no lugar dos tons antigos (a ordem segue as cores de cursor). Tokens que já existem com uma cor antiga mantêm a cor e aparecem como "Cor atual" no formulário até o mestre trocar. O Design avisou que o vermelho fica a 9° do anel hostil; foi mantido na lista, e o Matheus decide se tira.
+- **Paleta (40):** o app já tinha vermelho, magenta, menta e cinza, tirados de `danger`, `gm`, `ok` e do texto suave (`#FF5C6C`, `#FF4FA8`, `#3DDC97`, `#A3ACC7`). O Design propôs outros tons (`#E8453C`, `#D65CFF`, `#3DDCB0`, `#8A93AD`) justamente para não repetir as cores de estado; **o app adotou as onze cores do desenho**, incluindo Lima, Azul, Rosa e Branco no lugar dos tons antigos (a ordem segue as cores de cursor). Tokens que já existem com uma cor antiga mantêm a cor e aparecem como "Cor atual" no formulário até o mestre trocar. O Design avisou que o vermelho fica a 9° do anel hostil; foi mantido na lista, e o Matheus decide se tira. **Prancha 48: o vermelho saiu da paleta, ficam dez cores.** A migração 019 troca o vermelho `#e8453c` por laranja (`#ff7a59`) nos tokens que o usavam; para marcar um NPC como perigoso o caminho é o anel hostil.
 - **Mapa escondido (39):** agora o jogador recebe `mapHidden` (antes só o mestre), para poder mostrar a tela "O mestre está preparando o mapa". O servidor continua sem mandar a cena, os tokens e a névoa para o jogador enquanto o mapa está escondido.
 - **Trava de tokens (37):** o servidor recusa o movimento do jogador (`token:move` e a posição final) e devolve o token ao lugar. O mestre arrasta como sempre. O ajuste vale para a mesa inteira, em todas as cenas, e fica guardado no banco.
 - **Ferramentas (43):** o segundo clique na ferramenta abre o popover (Esc, clique fora ou novo clique fecham). Pincel: régua logarítmica de 4 a 2000 px, valor editável, atalhos de 1, 2, 5 e 10 casas, suavidade da borda, prévia do tamanho sobre o mapa e as teclas `[` e `]` (e Shift + rolar) mudam o tamanho. Régua: metros ou casas. Ping: o tipo do ping de um clique (um clique rápido com o Ping armado ou Alt envia esse tipo, sem abrir a roda). Retângulo: revelar ou cobrir. Os valores ficam lembrados neste navegador.
@@ -293,3 +292,26 @@ Montada no app, ainda para validar.
 - **Mestre:** com a visão ligada ele não vê a névoa (nem hachura). Cada círculo vira um pontilhado na cor do token, com pontos pretos por baixo para ler em cena clara e escura, e uma etiqueta com nome e alcance ("Rita · 6 m"), colada ao ponto mais alto do contorno que cai dentro do mapa. As ferramentas da névoa manual ficam escondidas enquanto a visão está ligada. "Ver como jogador" mostra a névoa de visão como o jogador a vê.
 - **Borda:** a suavidade da cena (blur da névoa) vale também aqui, sempre do lado de fora do círculo (o dobro do blur em pixels): dentro do alcance nada escurece.
 - **Para o Design confirmar:** o cinza do interruptor desligado (`.move-chip.off`, texto suave) foi escolha minha; o interruptor ligado reusa o ciano de "Jogadores movem". Paredes bloqueando a visão ficam fora desta versão.
+
+## Prancha 47: tela "Saves" do mestre (aguardando validação no app)
+
+Lista de saves manuais e automáticos, restaurar com confirmação e a tela de espera do jogador. Código em `Saves.tsx` (cliente) e `saves.ts` + `runtime.ts` (servidor).
+
+**Como funciona**
+
+- Os saves são os backups da pasta de backups (manuais) e de `auto/` (autosaves e os "Antes de restaurar"). A lista vem de `GET /api/saves`; só o mestre acessa.
+- Restaurar (`POST /api/saves/:id/restore`, só o mestre): confere o arquivo (save quebrado é recusado e ninguém cai), avisa e desconecta os jogadores, guarda o estado atual como `salandra-antes-restaurar-DATA.zip` em `auto/` (aparece como "Antes de restaurar", tipo Automático; ficam os 10 mais novos) e só então reinicia o app por dentro (fecha, troca `vtt.db` e `uploads/` e sobe de novo na mesma porta, sem derrubar o processo nem o Docker). Se a gravação do "Antes de restaurar" falhar, nada é restaurado.
+- Enquanto restaura, `/api/*` responde 503 e o socket recusa conexões. O mestre acompanha por `GET /api/saves/restore-status` (o resultado fica em `restore-status.json` dentro de `data/`), recarrega a página ao terminar e o popup reabre com o aviso verde.
+- O jogador recebe `table:restoring` e vê a tela de espera: tenta `/api/health` a cada 5 s e recarrega quando o app volta. Se o nome dele não existir no save restaurado, cai na entrada.
+- A restauração usa a mesma lógica do `npm run restore` (`restoreBackup`), em modo "no lugar": não cria a pasta `data.before-restore-*` ao lado, porque o "Antes de restaurar" já é a volta.
+
+**Diferenças em relação à prancha**
+
+- **Onde abre:** a barra esquerda e o menu "Mesa do mestre" (prancha 44) ainda não existem. O popup abre pelo botão "Abrir saves" no painel "Saves" da aba Mesa. No celular ocupa a tela toda.
+- **Janela:** o cabeçalho tem só o botão Fechar (sem minimizar nem janela solta, que dependem do sistema de popups da prancha 44). Esc fecha, menos durante a confirmação e a restauração.
+- **Nomes:** o app não dá nome aos saves, então a lista mostra "Save manual", "Save automático" e "Antes de restaurar" (os nomes "Fim da sessão 12" do desenho exigiriam um campo de nome no "Salvar").
+- **Barra de andamento:** o app não sabe o andamento, então a barra é indeterminada (com movimento reduzido fica parada em 62 %).
+- **Hora:** vem do horário em que o arquivo foi gravado. O primeiro "Hoje" muda à meia-noite do navegador do mestre.
+- **Filtro sem resultado:** não está no desenho; usa o mesmo bloco do vazio, com "Nenhum save desse tipo".
+- **Celular:** o botão "Salvar agora" fica numa linha própria abaixo do filtro (o desenho o põe no cabeçalho).
+- **Intervalo do autosave:** não aparece em nenhuma tela, como pedido.

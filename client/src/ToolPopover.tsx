@@ -273,6 +273,11 @@ function BlurControl({ value, onChange }: { value: number; onChange: (blur: numb
         options={FOG_BLUR_OPTIONS.map((n) => ({ key: blurKey(n), label: blurLabel(n) }))}
         onChange={(key) => onChange(Number(key))}
       />
+      {value >= 0.5 && (
+        <p className="tool-hint" role="note">
+          Com 0,5 casa ou mais, a luz passa por paredes finas. Pinte rente à parede.
+        </p>
+      )}
     </div>
   );
 }

@@ -289,7 +289,7 @@ try {
   await player.getByRole("combobox", { name: "Escolher uma skill do catálogo" }).fill("handg");
   await player.getByRole("option", { name: /Handgun \(cópia\)/ }).click();
   await player.getByText("Tiros com pistola.").first().waitFor();
-  await player.getByRole("button", { name: "Adicionar skill" }).click();
+  await player.getByRole("button", { name: "Adicionar skill", exact: true }).click();
   check(
     (await player.getByRole("button", { name: "Nova arma" }).count()) === 0,
     "armas ficam fora da aba principal da ficha",

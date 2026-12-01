@@ -49,4 +49,31 @@ describe("migrações", () => {
     expect(tables).toHaveLength(0);
     db.close();
   });
+  it("prancha 48: cenas no padrão antigo vão para 0,25 e tokens vermelhos para o laranja", () => {
+    const all = path.resolve(import.meta.dirname, "..", "migrations");
+    const dir = tmp();
+    const copy = (keep: (name: string) => boolean) => {
+      for (const name of fs.readdirSync(all).filter(keep)) {
+        fs.copyFileSync(path.join(all, name), path.join(dir, name));
+      }
+    };
+    const db = new Database(":memory:");
+    copy((name) => name < "018");
+    runMigrations(db, dir);
+    for (const blur of [0, 0.5, 1, 2]) {
+      db.prepare("INSERT INTO scenes (name, fog_blur) VALUES (?, ?)").run(`cena ${blur}`, blur);
+    }
+    for (const color of ["#E8453C", "#e8453c", "#22e5ff"]) {
+      db.prepare("INSERT INTO tokens (scene_id, name, x, y, color) VALUES (1, 't', 0, 0, ?)").run(
+        color,
+      );
+    }
+    copy((name) => name >= "018");
+    expect(runMigrations(db, dir)).toEqual(["018_fog_blur_fora.sql", "019_token_sem_vermelho.sql"]);
+    const blurs = db.prepare("SELECT fog_blur FROM scenes ORDER BY id").pluck().all();
+    expect(blurs).toEqual([0, 0.25, 1, 2]);
+    const colors = db.prepare("SELECT color FROM tokens ORDER BY id").pluck().all();
+    expect(colors).toEqual(["#ff7a59", "#ff7a59", "#22e5ff"]);
+    db.close();
+  });
 });

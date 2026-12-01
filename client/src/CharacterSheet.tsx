@@ -36,6 +36,8 @@ interface Props {
     onBack: () => void;
     onFichas?: () => void;
     actions?: ReactNode;
+    /** Linha logo abaixo do caminho (seletor de dono do mestre no celular). */
+    below?: ReactNode;
   };
 }
 
@@ -356,8 +358,8 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
     searchRef.current?.focus();
   };
   // "Adicionar do catálogo" abre o seletor já com o texto digitado.
-  const addFromCatalog = () => {
-    setSeed({ text: q, n: (seed?.n ?? 0) + 1 });
+  const addFromCatalog = (empty = false) => {
+    setSeed({ text: empty ? "" : q, n: (seed?.n ?? 0) + 1 });
     pickerRef.current?.scrollIntoView({ block: "nearest" });
   };
 
@@ -374,6 +376,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
         wound={wound}
         titleHidden={titleHidden}
       />
+      {trail?.below}
       <div
         className="sh-main"
         ref={mainRef}
@@ -515,21 +518,18 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
                   title="Skills"
                   count={filtered ? `${shown.length} de ${data.skills.length}` : data.skills.length}
                 >
+                  {!ro && (
+                    <Button
+                      size="sm"
+                      icon="plus"
+                      aria-label="Adicionar skill do catálogo"
+                      onClick={() => addFromCatalog(true)}
+                    >
+                      Adicionar
+                    </Button>
+                  )}
                   {!ro && isGm && (
                     <>
-                      <Button
-                        size="sm"
-                        icon="plus"
-                        aria-label="Nova skill, fora do catálogo"
-                        onClick={() =>
-                          edit("skills", [
-                            ...data.skills,
-                            { name: "Nova skill", stat: "INT", level: 0 },
-                          ])
-                        }
-                      >
-                        Nova
-                      </Button>
                       <Button
                         size="sm"
                         title="Acrescentar as skills do jogo que faltam"
@@ -630,7 +630,12 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
                             </Button>
                           )}
                           {q && !ro && (
-                            <Button size="sm" variant="ghost" icon="plus" onClick={addFromCatalog}>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              icon="plus"
+                              onClick={() => addFromCatalog()}
+                            >
                               Adicionar do catálogo
                             </Button>
                           )}
@@ -1360,17 +1365,18 @@ function VitalsBlock({
               <Num value={deathSave(data)} size="lg" />
             </InlineNum>
             <span className="vs-spacer" />
-            <Button
-              size="sm"
-              variant="danger"
-              solid={zero}
-              icon="dice"
-              disabled={ro}
-              title={`Rola 1d10 e precisa tirar menos que ${deathSave(data)}`}
-              onClick={onRollDeathSave}
-            >
-              Rolar
-            </Button>
+            {!ro && (
+              <Button
+                size="sm"
+                variant="danger"
+                solid={zero}
+                icon="dice"
+                title={`Rola 1d10 e precisa tirar menos que ${deathSave(data)}`}
+                onClick={onRollDeathSave}
+              >
+                Rolar
+              </Button>
+            )}
           </div>
         </div>
       </div>

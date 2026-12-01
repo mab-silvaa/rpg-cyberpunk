@@ -23,6 +23,9 @@ import type {
   TokenView,
   BackupSaved,
   BackupStatus,
+  RestoreStarted,
+  RestoreStatus,
+  SavesList,
   TunnelInfo,
   User,
 } from "@vtt/shared";
@@ -98,6 +101,11 @@ export const api = {
   /** "Visão automática": a névoa dos jogadores abre em volta dos tokens com visão (prancha 46). */
   setAutoVision: (enabled: boolean) =>
     request<{ enabled: boolean }>("PUT", "/api/map/auto-vision", { enabled }),
+  /** Tela "Saves" (prancha 47): lista os saves e restaura um. */
+  saves: () => request<SavesList>("GET", "/api/saves").then((r) => r.saves),
+  restoreSave: (id: string) =>
+    request<RestoreStarted>("POST", `/api/saves/${encodeURIComponent(id)}/restore`),
+  restoreStatus: () => request<RestoreStatus>("GET", "/api/saves/restore-status"),
   backupStatus: () => request<BackupStatus>("GET", "/api/backup-status"),
   tunnel: () => request<TunnelInfo>("GET", "/api/tunnel"),
   scenes: () => request<SceneSummary[]>("GET", "/api/scenes"),

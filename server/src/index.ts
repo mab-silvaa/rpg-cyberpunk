@@ -1,8 +1,7 @@
-import { createApp } from "./app.js";
 import { backupDirProblem } from "./backup.js";
-import { startAutosave } from "./autosave.js";
 import { loadConfig } from "./config.js";
-import { defaultMigrationsDir, openDatabase } from "./db.js";
+import { defaultMigrationsDir } from "./db.js";
+import { startRuntime } from "./runtime.js";
 import { recoverIfNeeded } from "./recovery.js";
 
 const config = loadConfig();
@@ -20,15 +19,7 @@ try {
   process.exit(1);
 }
 
-const db = openDatabase(config.dataDir);
-const { httpServer, close } = createApp(config, db);
-const autosave = startAutosave({
-  dataDir: config.dataDir,
-  backupDir: config.backupDir,
-  intervalMin: config.autosaveIntervalMin,
-  keep: config.autosaveKeep,
-  log: (m) => console.log(m),
-});
+const runtime = startRuntime(config);
 // Pasta de backups sem permissão faz o "Salvar" e o autosave falharem; avisa já na partida.
 const backupProblem = backupDirProblem(config.backupDir);
 if (backupProblem) console.warn(`ATENÇÃO: ${backupProblem}`);
@@ -36,7 +27,7 @@ if (!config.gmPassword) {
   console.warn("GM_PASSWORD não definida: o login de mestre está desativado. Rode npm run setup.");
 }
 
-httpServer.listen(config.port, () => {
+void runtime.listen(config.port).then(() => {
   console.log(`VTT ouvindo em http://localhost:${config.port} (dados em ${config.dataDir})`);
   if (config.autosaveIntervalMin > 0) {
     console.log(
@@ -46,13 +37,7 @@ httpServer.listen(config.port, () => {
 });
 
 function shutdown(): void {
-  autosave.stop();
-  void close()
-    .then(() => autosave.runNow())
-    .then(() => {
-      db.close();
-      process.exit(0);
-    });
+  void runtime.stop().then(() => process.exit(0));
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
