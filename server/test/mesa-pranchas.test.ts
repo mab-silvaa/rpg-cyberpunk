@@ -136,10 +136,10 @@ describe("Suavidade da borda da fog (prancha 42)", () => {
   const patch = (body: object, cookie = gm) =>
     api<FogState & ApiError>(server, "PATCH", `/api/scenes/${scene.id}/fog`, { cookie, body });
 
-  it("começa em 2 quadrados e o mestre escolhe entre os quatro valores", async () => {
+  it("começa em 0,5 quadrado e o mestre escolhe entre os cinco valores", async () => {
     const first = await api<FogState>(server, "GET", `/api/scenes/${scene.id}/fog`, { cookie: gm });
-    expect(first.body.blur).toBe(2);
-    for (const blur of [0, 1, 3, 2]) {
+    expect(first.body.blur).toBe(0.5);
+    for (const blur of [0, 0.25, 1, 2, 0.5]) {
       const res = await patch({ blur });
       expect(res.status).toBe(200);
       expect(res.body.blur).toBe(blur);
@@ -157,10 +157,10 @@ describe("Suavidade da borda da fog (prancha 42)", () => {
     const player = await open(rita);
     const seen: FogState[] = [];
     player.client.on("fog:set", (fog) => seen.push(fog));
-    const res = await patch({ enabled: true, blur: 3 });
-    expect(res.body).toMatchObject({ enabled: true, blur: 3 });
+    const res = await patch({ enabled: true, blur: 2 });
+    expect(res.body).toMatchObject({ enabled: true, blur: 2 });
     await settle();
-    expect(seen.at(-1)).toMatchObject({ sceneId: scene.id, blur: 3 });
-    expect((await open(rita)).snapshot.fogs[0]).toMatchObject({ blur: 3 });
+    expect(seen.at(-1)).toMatchObject({ sceneId: scene.id, blur: 2 });
+    expect((await open(rita)).snapshot.fogs[0]).toMatchObject({ blur: 2 });
   });
 });
