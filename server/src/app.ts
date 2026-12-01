@@ -151,7 +151,7 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     io,
     activeSceneId: () => scenes.active()?.id ?? null,
     visibleSceneId: () => scenes.visibleActive()?.id ?? null,
-    fogOf: (sceneId) => fog.state(sceneId),
+    fogOf: (sceneId) => tokens.effectiveFog(sceneId),
   });
   const tokenHub = new TokenHub(io, tokens, () => broadcastInitiative());
   const characterHub = new CharacterHub(io);
@@ -367,6 +367,11 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     onPlayersMoveChange: (allowed) => {
       io.emit("table:players-move", allowed);
     },
+    onAutoVisionChange: (enabled) => {
+      io.emit("table:auto-vision", enabled);
+      // Quem vê o quê muda de uma vez: manda a lista certa de tokens para cada jogador.
+      tokenHub.resync();
+    },
   });
   registerTokenRoutes({
     app,
@@ -513,6 +518,8 @@ export function createApp(config: Config, db: Database.Database): AppContext {
         initiative.view(user.isGm),
         scenes.isHidden(),
         scenes.playersMove(),
+        scenes.autoVision(),
+        tokens.playerVision(),
       ),
     );
     registerMapSocket(socket, rulers, () => scenes.isHidden());

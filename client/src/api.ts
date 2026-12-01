@@ -95,6 +95,9 @@ export const api = {
   /** "Jogadores movem tokens": trava ou libera o movimento dos jogadores (prancha 37). */
   setPlayersMove: (allowed: boolean) =>
     request<{ allowed: boolean }>("PUT", "/api/map/players-move", { allowed }),
+  /** "Visão automática": a névoa dos jogadores abre em volta dos tokens com visão (prancha 46). */
+  setAutoVision: (enabled: boolean) =>
+    request<{ enabled: boolean }>("PUT", "/api/map/auto-vision", { enabled }),
   backupStatus: () => request<BackupStatus>("GET", "/api/backup-status"),
   tunnel: () => request<TunnelInfo>("GET", "/api/tunnel"),
   scenes: () => request<SceneSummary[]>("GET", "/api/scenes"),

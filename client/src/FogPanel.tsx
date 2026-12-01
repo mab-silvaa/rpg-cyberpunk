@@ -3,7 +3,15 @@ import type { FogState, SceneView } from "@vtt/shared";
 import { api } from "./api";
 import { Button, CheckField, ErrorText, Panel, useConfirm } from "./ui";
 
-export function FogPanel({ scene, fog }: { scene: SceneView | null; fog: FogState | null }) {
+export function FogPanel({
+  scene,
+  fog,
+  autoVision = false,
+}: {
+  scene: SceneView | null;
+  fog: FogState | null;
+  autoVision?: boolean;
+}) {
   const confirm = useConfirm();
   const [error, setError] = useState<string>();
   if (!scene) return null;
@@ -27,6 +35,17 @@ export function FogPanel({ scene, fog }: { scene: SceneView | null; fog: FogStat
   }
 
   const enabled = fog?.enabled ?? false;
+  if (autoVision) {
+    return (
+      <Panel title="Fog" gm>
+        <p className="details">
+          Visão automática ligada: a névoa dos jogadores abre em volta de cada token com visão, e a
+          névoa manual desta cena fica de lado. Desligue &ldquo;Visão automática&rdquo; na barra de
+          cima para voltar a ela.
+        </p>
+      </Panel>
+    );
+  }
   return (
     <Panel title="Fog" gm>
       <CheckField

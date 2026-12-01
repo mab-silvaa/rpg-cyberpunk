@@ -85,6 +85,77 @@ export function MoveSwitchBar({ move }: { move: PlayersMove }) {
   );
 }
 
+/* ---------- Visão automática (prancha 46) ---------- */
+
+/** O ajuste "Visão automática da névoa", como o mestre o usa. */
+export interface AutoVision {
+  /** Valor que o servidor confirmou (o interruptor só muda depois da resposta). */
+  enabled: boolean;
+  state: MoveState;
+  set: (next: boolean) => void;
+  retry: () => void;
+}
+
+export function useAutoVisionControl(enabled: boolean, apply: (next: boolean) => void) {
+  const [state, setState] = useState<MoveState>("idle");
+  const wanted = useRef(enabled);
+  const set = useCallback(
+    (next: boolean) => {
+      wanted.current = next;
+      setState("saving");
+      api.setAutoVision(next).then(
+        (reply) => {
+          apply(reply.enabled);
+          setState("idle");
+        },
+        () => setState("error"),
+      );
+    },
+    [apply],
+  );
+  const retry = useCallback(() => set(wanted.current), [set]);
+  return { enabled, state, set, retry } satisfies AutoVision;
+}
+
+/**
+ * Interruptor "Visão automática" da barra do mestre, ao lado de "Jogadores movem". Desligado, vale a
+ * névoa manual. Espaço e Enter alternam.
+ */
+export function AutoVisionSwitchBar({ vision }: { vision: AutoVision }) {
+  const { enabled, state } = vision;
+  const saving = state === "saving";
+  const error = state === "error";
+  const label = saving ? "Salvando…" : error ? "Não salvou" : "Visão automática";
+  return (
+    <span className={`move-chip${error ? " error" : enabled ? "" : " off"}`}>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        aria-label={`Visão automática da névoa, ${enabled ? "ligada" : "desligada"}`}
+        title={
+          enabled
+            ? "A névoa dos jogadores abre em volta de cada token com visão. Clique para voltar à névoa manual."
+            : "Liga a névoa que abre em volta de cada token com visão. Desligada, vale a névoa manual."
+        }
+        disabled={saving}
+        onClick={() => vision.set(!enabled)}
+      >
+        <Icon name={saving ? "refresh" : "fog"} size={16} />
+        <span className="bar-label">{label}</span>
+        <span className="switch-track" aria-hidden="true">
+          <span className="switch-thumb" />
+        </span>
+      </button>
+      {error && (
+        <Button size="sm" variant="ghost" onClick={vision.retry}>
+          Tentar
+        </Button>
+      )}
+    </span>
+  );
+}
+
 /** O mesmo ajuste com a explicação completa (aba Cena do mestre). */
 export function MoveSwitchRow({ move }: { move: PlayersMove }) {
   const { allowed, state } = move;

@@ -4495,6 +4495,13 @@ code {
 .move-chip.error {
   --c: var(--danger);
 }
+/* "Visão automática" desligada: o mesmo interruptor, em cinza (a névoa manual é a que vale). */
+.move-chip.off {
+  --c: var(--text-muted);
+}
+.move-chip.off .switch-thumb {
+  left: 2px;
+}
 .move-chip > button[role="switch"] {
   display: inline-flex;
   align-items: center;

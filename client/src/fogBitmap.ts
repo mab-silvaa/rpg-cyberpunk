@@ -1,4 +1,4 @@
-import type { FogShape } from "@vtt/shared";
+import type { FogShape, VisionSource } from "@vtt/shared";
 
 /** Lado máximo do bitmap da fog; mapas maiores são desenhados em menor resolução. */
 export const MAX_BITMAP_SIDE = 3072;
@@ -148,6 +148,53 @@ export function drawFog(
   ctx.globalCompositeOperation = "destination-over";
   ctx.drawImage(mask, 0, 0, canvas.width, canvas.height);
   ctx.globalCompositeOperation = "source-over";
+}
+
+/** Lado máximo do bitmap da visão automática: ele é redesenhado a cada passo de um token. */
+export const VISION_BITMAP_SIDE = 2048;
+
+/**
+ * Fog da visão automática (prancha 46): tudo coberto, e cada círculo de visão revela por inteiro até
+ * o seu raio. A borda mole, quando existe, fica sempre do lado de fora do círculo (`feather`, em
+ * pixels do mapa), para o espaço dentro do alcance nunca escurecer.
+ */
+export function drawVisionFog(
+  canvas: HTMLCanvasElement,
+  sources: readonly VisionSource[],
+  map: { width: number; height: number },
+  factor: number,
+  feather: number,
+): void {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.scale(factor, factor);
+  ctx.fillStyle = FOG_PLAYER_COLOR;
+  ctx.fillRect(0, 0, map.width, map.height);
+  ctx.globalCompositeOperation = "destination-out";
+  for (const s of sources) {
+    const outer = s.r + feather;
+    if (feather > 0) {
+      const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, outer);
+      const inner = s.r / outer;
+      // Cheio até o raio; daí em diante desce suave (curva em S) até zero.
+      g.addColorStop(0, "rgba(0,0,0,1)");
+      g.addColorStop(inner, "rgba(0,0,0,1)");
+      for (const t of [0.25, 0.5, 0.75]) {
+        const k = t * t * (3 - 2 * t);
+        g.addColorStop(inner + (1 - inner) * t, `rgba(0,0,0,${(1 - k).toFixed(3)})`);
+      }
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+    } else {
+      ctx.fillStyle = "#000";
+    }
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, feather > 0 ? outer : s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 /**

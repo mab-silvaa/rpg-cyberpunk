@@ -8,10 +8,12 @@ import {
   bookMaxHp,
   humanityMax,
   luckMax,
+  parseVision,
   maxHp,
   seriouslyWoundedAt,
   skillTotal,
   STAT_KEYS,
+  visionText,
   woundState,
   type CharacterData,
   type CharacterReply,
@@ -500,6 +502,12 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
                 onRollDeathSave={() =>
                   roll("1d10", `Death Save (precisa tirar menos que ${deathSave(data)})`)
                 }
+              />
+
+              <TableBlock
+                meters={data.visionM}
+                canEdit={isGm && !ro}
+                onCommit={(meters) => edit("visionM", meters)}
               />
 
               <section className="fh-sec" aria-label="Skills">
@@ -1366,6 +1374,71 @@ function VitalsBlock({
           </div>
         </div>
       </div>
+    </section>
+  );
+}
+
+/** O alcance como aparece no campo depois de salvo: "30 m". Vazio = sem visão. */
+const visionField = (meters: number | null): string => (meters === null ? "" : `${meters} m`);
+
+/**
+ * Bloco "Na mesa" (prancha 46): o "Alcance de visão", que decide até onde a névoa abre em volta do
+ * token com a visão automática ligada. Aceita metros ou casas e mostra a conversão; vazio quer dizer
+ * "sem visão". Só o mestre edita; o jogador vê o valor como "Definido pelo mestre".
+ */
+function TableBlock({
+  meters,
+  canEdit,
+  onCommit,
+}: {
+  meters: number | null;
+  canEdit: boolean;
+  onCommit: (meters: number | null) => void;
+}) {
+  const [text, setText] = useState(visionField(meters));
+  const [seen, setSeen] = useState(meters);
+  // Mudou por fora (outra aba, o próprio save voltando): o campo acompanha.
+  if (meters !== seen) {
+    setSeen(meters);
+    setText(visionField(meters));
+  }
+  const parsed = parseVision(text);
+  const error = parsed.ok ? undefined : parsed.error;
+  const typed = parsed.ok && parsed.meters !== null ? visionText(parsed.meters) : null;
+  // Mostra a conversão para a outra unidade: digitou casas, mostra metros; senão, mostra casas.
+  const inSquares = parsed.ok && parsed.unit === "casas";
+  const hint =
+    typed && !canEdit
+      ? `${typed.meters} · ${typed.squares}`
+      : typed
+        ? `= ${inSquares ? typed.meters : typed.squares}`
+        : "Vazio quer dizer sem visão";
+  const commit = () => {
+    if (!parsed.ok) return;
+    setText(visionField(parsed.meters));
+    if (parsed.meters !== meters) onCommit(parsed.meters);
+  };
+  return (
+    <section className="fh-sec" aria-label="Na mesa">
+      <SectionHead title="Na mesa">
+        {!canEdit && <Badge tone="gm">Definido pelo mestre</Badge>}
+      </SectionHead>
+      <TextField
+        label="Alcance de visão"
+        value={text}
+        placeholder="Sem visão"
+        inputMode="text"
+        autoComplete="off"
+        maxLength={16}
+        disabled={!canEdit}
+        error={error}
+        hint={hint}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+      />
     </section>
   );
 }

@@ -1,3 +1,5 @@
+import { cleanVision } from "./vision.js";
+
 export const STAT_KEYS = [
   "INT",
   "REF",
@@ -63,6 +65,11 @@ export interface CharacterData {
   eddies: number;
   lifepath: string;
   notes: string;
+  /**
+   * Alcance de visão em metros (prancha 46), de 1 a 200; null = sem visão. Só o mestre edita:
+   * é ele que decide até onde a névoa abre em volta do token.
+   */
+  visionM: number | null;
   /**
    * Máximos trocados à mão em "Editar máximos" (prancha 32). null = o valor do livro (HP de BODY
    * e WILL, Humanity de EMP, Luck do STAT LUCK).
@@ -229,6 +236,7 @@ export function emptyCharacter(): CharacterData {
     lifepath: "",
     notes: "",
     maxOverrides: { hp: null, humanity: null, luck: null },
+    visionM: null,
   };
   data.hpCurrent = maxHp(data);
   data.humanityCurrent = humanityMax(data);
@@ -305,6 +313,7 @@ export function sanitizeCharacter(raw: unknown): CharacterData {
     lifepath: clean(r.lifepath, CHARACTER_LIMITS.textLong, true),
     notes: clean(r.notes, CHARACTER_LIMITS.textLong, true),
     maxOverrides,
+    visionM: cleanVision(r.visionM),
   };
   return data;
 }

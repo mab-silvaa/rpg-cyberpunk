@@ -1,3 +1,5 @@
+import { inVision, type VisionSource } from "./vision.js";
+
 /** Forma de fog: um retângulo ou um traço de pincel, que revela ou cobre. Coordenadas em pixels do mapa. */
 export type FogShape = { id: number; mode: FogMode } & (
   | { kind: "rect"; x: number; y: number; w: number; h: number }
@@ -78,8 +80,17 @@ export function shapeContains(shape: FogShape, x: number, y: number): boolean {
   return false;
 }
 
+/**
+ * A fog como vale para os jogadores. Com `vision` (visão automática ligada), as formas são
+ * ignoradas: tudo fica coberto, menos os círculos de visão.
+ */
+export type FogLike = Pick<FogState, "enabled" | "shapes"> & {
+  vision?: readonly VisionSource[] | null;
+};
+
 /** O ponto está sob fog? Começa coberto; cada forma, em ordem, revela ou cobre o que toca. */
-export function isFogged(fog: Pick<FogState, "enabled" | "shapes">, x: number, y: number): boolean {
+export function isFogged(fog: FogLike, x: number, y: number): boolean {
+  if (fog.vision) return !inVision(fog.vision, x, y);
   if (!fog.enabled) return false;
   let fogged = true;
   for (const shape of fog.shapes) {
