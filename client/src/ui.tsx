@@ -303,7 +303,7 @@ export function Alert({
   children,
   action,
 }: {
-  tone?: "danger" | "warn" | "ok";
+  tone?: "danger" | "warn" | "ok" | "info";
   icon?: IconName;
   children: ReactNode;
   action?: ReactNode;
@@ -312,7 +312,7 @@ export function Alert({
   return (
     <div
       className={`alert ${tone === "danger" ? "" : tone}`}
-      role={tone === "ok" ? "status" : "alert"}
+      role={tone === "ok" || tone === "info" ? "status" : "alert"}
     >
       <Icon name={name} size={18} />
       <span>{children}</span>
@@ -333,7 +333,7 @@ export function Card({
   className = "",
   children,
 }: {
-  tone?: "gm" | "turn" | "danger";
+  tone?: "gm" | "turn" | "danger" | "warn";
   className?: string;
   children: ReactNode;
 }) {
@@ -709,6 +709,8 @@ interface ConfirmOptions {
   cancelLabel?: string;
   /** Ação destrutiva: borda e botão vermelhos. */
   danger?: boolean;
+  /** Atenção sem apagar nada (trocar a ficha de alguém): borda e ícone âmbar, botão ciano. */
+  warn?: boolean;
 }
 
 type ConfirmFn = (options: ConfirmOptions) => Promise<boolean>;
@@ -760,10 +762,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             aria-modal="true"
             aria-labelledby={titleId}
           >
-            <Card tone={options.danger ? "danger" : undefined} className="dialog">
+            <Card
+              tone={options.danger ? "danger" : options.warn ? "warn" : undefined}
+              className="dialog"
+            >
               <div className="dialog-body">
                 <h2 id={titleId} className="dialog-title">
-                  {options.danger && <Icon name="alert" size={24} />}
+                  {(options.danger || options.warn) && <Icon name="alert" size={24} />}
                   {options.title}
                 </h2>
                 {options.message && (
@@ -803,9 +808,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
 /** Aviso rápido (pranchas 37 e 39): título, linha de detalhe, cor e tempo na tela. */
 export interface ToastOptions {
-  tone?: "ok" | "warn" | "danger";
+  tone?: "ok" | "warn" | "danger" | "info";
+  /** Ícone no lugar do padrão da cor (o "ligou a ficha" usa o elo). */
+  icon?: IconName;
   title: string;
   detail?: string;
+  /** Botão na faixa (o "Abrir ficha" do vínculo); fecha o aviso ao ser tocado. */
+  action?: { label: string; onClick: () => void };
   /** Milissegundos na tela; null fica até alguém fechar (erro do "Salvar"). Padrão: 3 s. */
   ms?: number | null;
 }
@@ -834,9 +843,20 @@ export function useToast(): {
     <div className="toast">
       <Alert
         tone={message.tone ?? "ok"}
-        icon={message.tone === "warn" ? "lock" : undefined}
+        icon={message.icon ?? (message.tone === "warn" ? "lock" : undefined)}
         action={
-          message.ms === null ? (
+          message.action ? (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                hide();
+                message.action?.onClick();
+              }}
+            >
+              {message.action.label}
+            </Button>
+          ) : message.ms === null ? (
             <IconButton icon="x" label="Fechar o aviso" variant="ghost" size="sm" onClick={hide} />
           ) : undefined
         }

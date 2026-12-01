@@ -3,6 +3,7 @@ import { usePlayerNotes } from "./playerNotes";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { io, type Socket } from "socket.io-client";
 import {
+  CHARACTER_NAME_FALLBACK,
   type CharacterData,
   type CharacterReply,
   type CharacterView,
@@ -93,7 +94,13 @@ const POPUP_METAS: Record<string, PopupMeta> = {
   },
   notas: { key: "notas", title: "Notas", icon: "note", size: { w: 400, h: 520 }, popout: true },
   mesa: { key: "mesa", title: "Mesa", icon: "monitor", size: { w: 400, h: 560 }, popout: true },
-  fichas: { key: "fichas", title: "Fichas", icon: "sheet", size: { w: 420, h: 560 }, popout: true },
+  fichas: {
+    key: "fichas",
+    title: "Fichas",
+    icon: "sheet",
+    size: { w: 1000, h: 620 },
+    popout: true,
+  },
   skills: { key: "skills", title: "Skills", icon: "chip", size: { w: 440, h: 560 }, popout: true },
   historico: {
     key: "historico",
@@ -196,6 +203,13 @@ export function Home({
   const [savesBusy, setSavesBusy] = useState(false);
   /** Avisa o jogador que o mestre travou ou liberou os tokens (prancha 37, seção 03). */
   const announceMove = useRef<(allowed: boolean) => void>(() => undefined);
+  /** Avisa o jogador que o mestre ligou ou desligou uma ficha dele (prancha 45, seção 04). */
+  const announceSheet = useRef<(kind: "linked" | "unlinked", c: CharacterView) => void>(
+    () => undefined,
+  );
+  const charactersRef = useRef<CharacterView[]>([]);
+  /** Quando foi criada a ficha do próprio jogador (não é um vínculo do mestre). */
+  const ownCreateAt = useRef(0);
   const { refresh: refreshSkills } = useSkillCatalog();
   const { refresh: refreshNotes } = usePlayerNotes();
 
@@ -251,10 +265,19 @@ export function Home({
     s.on("initiative:set", setInitiative);
     s.on("skills:changed", refreshSkills);
     s.on("notes:changed", refreshNotes);
-    s.on("character:update", (c) => setCharacters((current) => upsertCharacter(current, c)));
-    s.on("character:remove", (id) =>
-      setCharacters((current) => current.filter((c) => c.id !== id)),
-    );
+    s.on("character:update", (c) => {
+      const known = charactersRef.current.some((x) => x.id === c.id);
+      if (!sessionUser.isGm && !known && c.ownerId === sessionUser.id) {
+        if (Date.now() - ownCreateAt.current > 2000) announceSheet.current("linked", c);
+      }
+      setCharacters((current) => upsertCharacter(current, c));
+    });
+    s.on("character:remove", (id) => {
+      const gone = charactersRef.current.find((x) => x.id === id);
+      if (!sessionUser.isGm && gone?.ownerId === sessionUser.id)
+        announceSheet.current("unlinked", gone);
+      setCharacters((current) => current.filter((c) => c.id !== id));
+    });
     s.on("dice:result", (roll) => setRolls((current) => addRoll(current, roll)));
     s.on("log:event", (event) => setEvents((current) => addEvent(current, event)));
     s.on("fog:set", (fog) => setFogs((current) => ({ ...current, [fog.sceneId]: fog })));
@@ -320,7 +343,7 @@ export function Home({
       s.disconnect();
       socketRef.current = null;
     };
-  }, [onLogout, refreshSkills, refreshNotes]);
+  }, [onLogout, refreshSkills, refreshNotes, sessionUser.id, sessionUser.isGm]);
 
   useEffect(() => {
     if (user.isGm) void api.scenes().then(setScenes, () => undefined);
@@ -467,6 +490,35 @@ export function Home({
       );
     };
   }, [user.isGm, ownsToken, show]);
+
+  useEffect(() => {
+    charactersRef.current = characters;
+  }, [characters]);
+  const [sheetNews, setSheetNews] = useState(0);
+  const [sheetSeen, setSheetSeen] = useState(0);
+  useEffect(() => {
+    announceSheet.current = (kind, c) => {
+      const sheetName = c.data.handle || CHARACTER_NAME_FALLBACK;
+      setSheetNews((n) => n + 1);
+      show(
+        kind === "linked"
+          ? {
+              icon: "link",
+              title: `O mestre ligou você à ficha ${sheetName}`,
+              detail: "Agora você edita a ficha e move o token.",
+              ms: 8000,
+              action: { label: "Abrir ficha", onClick: () => popups.open("ficha") },
+            }
+          : {
+              tone: "info",
+              icon: "unlink",
+              title: `Você não controla mais a ficha ${sheetName}`,
+              detail: "O mestre desfez o vínculo. A ficha continua na mesa.",
+              ms: 8000,
+            },
+      );
+    };
+  }, [show, popups]);
 
   // Esc sai da "Visão do jogador".
   useEffect(() => {
@@ -704,6 +756,9 @@ export function Home({
   // O histórico conta como visto com o popup na frente (ou na janela solta).
   const historyState = popups.stateOf("historico");
   const unseenHistory = useUnseen(history, historyState === "front" || historyState === "popped");
+  const sheetState = popups.stateOf("ficha");
+  const sheetViewing = sheetState === "front" || sheetState === "popped";
+  if (sheetViewing && sheetSeen !== sheetNews) setSheetSeen(sheetNews);
   const lastRoll = user.isGm
     ? rolls.at(-1)
     : [...rolls].reverse().find((r) => r.userId === user.id);
@@ -718,7 +773,13 @@ export function Home({
     dice,
     onSaveCharacter: saveCharacter,
     onRoll: rollDice,
-    onCharacterCreated: addCharacter,
+    onCharacterCreated: (c: CharacterView) => {
+      ownCreateAt.current = 0;
+      addCharacter(c);
+    },
+    onCreatingSheet: () => {
+      ownCreateAt.current = Date.now();
+    },
     onCharacterRemoved: removeCharacter,
     onSeeHistory: () => (narrow ? setPlayerTab("historico") : popups.open("historico")),
   };
@@ -942,6 +1003,8 @@ export function Home({
         return { hiddenMark: mapHidden };
       case "historico":
         return { dot: unseenHistory > 0 && popups.stateOf("historico") !== "front" };
+      case "ficha":
+        return { dot: !sheetViewing && sheetNews > sheetSeen };
       default:
         return {};
     }

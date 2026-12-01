@@ -26,7 +26,8 @@ import { NpcPanel } from "./NpcPanel";
 import { PlayersPanel } from "./PlayersPanel";
 import { ScenesPanel } from "./ScenesPanel";
 import { TokensPanel } from "./TokensPanel";
-import { GmSheetsPanel, HistoryPanel, SheetOverlay } from "./Summary";
+import { HistoryPanel, SheetOverlay } from "./Summary";
+import { LinkSheets } from "./LinkSheets";
 import { Button, ErrorText, Panel, Tabs, type TabItem } from "./ui";
 import { MoveSwitchRow, type Backup, type PlayersMove } from "./TableBar";
 import { SavesPopup, takeRestoredNotice } from "./Saves";
@@ -88,10 +89,10 @@ export const GM_TABS: TabItem<GmTab>[] = [
 export function GmMenu({
   menu,
   onOpenSaves,
+  mobile = false,
   ...props
-}: Props & { menu: GmTab; onOpenSaves: () => void }) {
+}: Props & { menu: GmTab; onOpenSaves: () => void; mobile?: boolean }) {
   const { self, tunnel } = props;
-  const [sheetsError, setSheetsError] = useState<string>();
   return (
     <>
       {menu === "cena" && (
@@ -175,20 +176,15 @@ export function GmMenu({
         </>
       )}
       {menu === "fichas" && (
-        <>
-          <GmSheetsPanel
-            characters={props.characters}
-            players={props.players}
-            onOpen={props.onOpenSheet}
-            onCreated={(c) => {
-              props.onCharacterCreated(c);
-              props.onOpenSheet(c.id);
-            }}
-            onRemoved={props.onCharacterRemoved}
-            onError={setSheetsError}
-          />
-          <ErrorText>{sheetsError}</ErrorText>
-        </>
+        <LinkSheets
+          characters={props.characters}
+          players={props.players}
+          mobile={mobile}
+          onOpenSheet={props.onOpenSheet}
+          onChanged={props.onCharacterCreated}
+          onRemoved={props.onCharacterRemoved}
+          onCopyLink={props.onCopyLink}
+        />
       )}
       {menu === "skills" && <SkillsPanel />}
       {menu === "historico" && <HistoryPanel items={props.history} selfId={self.id} isGm />}
@@ -263,7 +259,7 @@ export function GmPanel(props: Props & { restored: ReturnType<typeof takeRestore
       />
       <h2 className="side-title">{GM_TABS.find((t) => t.key === tab)?.label}</h2>
       <div className="side-scroll" role="tabpanel">
-        <GmMenu menu={tab} onOpenSaves={() => setSavesOpen(true)} {...props} />
+        <GmMenu menu={tab} onOpenSaves={() => setSavesOpen(true)} mobile {...props} />
         <ErrorText>{error}</ErrorText>
       </div>
       {savesOpen && (

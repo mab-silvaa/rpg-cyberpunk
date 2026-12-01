@@ -294,12 +294,12 @@ try {
 
   log("Jogador cria a ficha, edita o nome e o mestre vê a ficha");
   await openMenu(player, "Ficha");
-  await player.getByRole("button", { name: "Criar ficha" }).click();
+  await player.getByRole("button", { name: "Criar minha própria ficha" }).click();
   await player.getByRole("button", { name: "Abrir ficha" }).click();
   await player.getByRole("textbox", { name: "Nome", exact: true }).fill("Zeta");
   await player.getByText(/salvo/i).first().waitFor();
   await openMenu(gm, "Fichas");
-  await gm.getByRole("button", { name: "Zeta", exact: true }).waitFor();
+  await gm.locator(".lk-name", { hasText: "Zeta" }).waitFor();
 
   log("Ficha: arma com skill escolhida na lista, ROF e notas ficam salvos");
   // O catálogo nasce vazio: o mestre acrescenta as skills do jogo e o jogador escolhe uma.
@@ -347,12 +347,51 @@ try {
 
   log("Filtros em grupo: o mestre troca o filtro das fichas");
   await openMenu(gm, "Fichas");
-  await gm.getByRole("button", { name: "NPCs", exact: true }).click();
+  await gm
+    .locator(".lk")
+    .getByRole("button", { name: /^Sem dono/ })
+    .click();
   check(
-    (await gm.getByRole("button", { name: "NPCs", exact: true }).getAttribute("aria-pressed")) ===
-      "true",
-    "filtro NPCs ativo",
+    (await gm
+      .locator(".lk")
+      .getByRole("button", { name: /^Sem dono/ })
+      .getAttribute("aria-pressed")) === "true",
+    "filtro Sem dono ativo",
   );
+  await gm
+    .locator(".lk")
+    .getByRole("button", { name: /^Todas/ })
+    .click();
+
+  log("Vínculo: o mestre solta a ficha, liga de novo, e o jogador recebe os avisos");
+  const sheetsNow = async () => {
+    const fresh = await socketFor(gmCtx);
+    fresh.socket.close();
+    return fresh.snapshot.characters;
+  };
+  const sheet = (await sheetsNow()).find((c) => c.data.handle === "Zeta");
+  await gm.locator(".lk-pick", { hasText: "Zeta" }).click();
+  await gm
+    .getByRole("button", { name: /^Desvincular/ })
+    .first()
+    .click();
+  await gm.getByRole("alertdialog").getByRole("button", { name: "Desvincular" }).click();
+  await gm.getByText(/deixou de controlar Zeta/).waitFor();
+  await player.getByText(/Você não controla mais a ficha Zeta/).waitFor();
+  await player.getByText("Você ainda não tem ficha").waitFor();
+  await gm.locator(".lk-pick", { hasText: "Zeta" }).click();
+  await gm
+    .locator(".lk")
+    .getByRole("button", { name: /^Vincular Zeta/ })
+    .click();
+  await gm.getByText(/agora controla Zeta/).waitFor();
+  await player.getByText(/O mestre ligou você à ficha Zeta/).waitFor();
+  await player.locator(".popup").getByRole("button", { name: "Abrir ficha" }).click();
+  check(
+    (await sheetsNow()).find((c) => c.id === sheet.id).ownerId !== null,
+    "ficha voltou a ter dono",
+  );
+  await closeMenus(gm);
 
   log("Mestre marca o NPC como derrotado e o jogador recebe o token apagado");
   await api(gm, "PATCH", `/api/tokens/${boss.id}`, { defeated: true });

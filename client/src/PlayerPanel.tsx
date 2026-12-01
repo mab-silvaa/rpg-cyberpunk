@@ -52,6 +52,8 @@ interface Props {
   onSaveCharacter: (id: number, patch: Partial<CharacterData>) => Promise<CharacterReply>;
   onRoll: (request: RollRequest) => Promise<RollReply>;
   onCharacterCreated: (character: CharacterView) => void;
+  /** O jogador vai criar a própria ficha (o aviso de "o mestre ligou você" não vale para ela). */
+  onCreatingSheet?: () => void;
   onCharacterRemoved: (id: number) => void;
   /** "Ver tudo" no bloco de combate da ficha: abre a aba Histórico. */
   onSeeHistory?: () => void;
@@ -62,10 +64,13 @@ function MySheet({ props }: { props: Props }) {
   const { user, characters, mobile } = props;
   const mine = characters.find((c) => c.ownerId === user.id) ?? characters[0];
   const [open, setOpen] = useState(false);
+  // Sem ficha (o mestre desvinculou) a folha fecha, e não reabre sozinha quando ligarem outra.
+  if (!mine && open) setOpen(false);
   const [error, setError] = useState<string>();
 
   async function create() {
     setError(undefined);
+    props.onCreatingSheet?.();
     try {
       props.onCharacterCreated(await api.createCharacter({}));
     } catch (e) {
@@ -79,10 +84,10 @@ function MySheet({ props }: { props: Props }) {
         <StateBox
           icon="sheet"
           title="Você ainda não tem ficha"
-          text="O mestre ou você pode criar uma para começar."
+          text="O mestre escolhe qual ficha é sua. Quando ele vincular, ela abre aqui."
           action={
-            <Button variant="primary" icon="plus" onClick={() => void create()}>
-              Criar ficha
+            <Button icon="plus" onClick={() => void create()}>
+              Criar minha própria ficha
             </Button>
           }
         />

@@ -93,6 +93,7 @@ Como usar a lista:
 ### Jogadores
 
 - [ ] **l. Tela do mestre para vincular uma ficha a um usuário online**
+  - **Desenhado (prancha 45) e montado no app; falta validar.** O que ficou diferente do desenho está em "Prancha 45", abaixo.
   - O quê: o mestre liga uma ficha a um usuário que está logado, e a ligação persiste (quem volta mantém a ficha). Decidido: o vínculo é sempre controlado pelo mestre.
   - Onde: nova tela ou aba do mestre (junto de Fichas e Mesa), possivelmente aberta a partir do item "Fichas" da barra esquerda (item **k**).
   - Desenhar: duas listas lado a lado (no celular, uma de cada vez): fichas (NPC, sem dono, vinculada) e usuários (online, offline, com ficha, sem ficha); ações vincular e desvincular (confirmação ao trocar a ficha de um jogador que já tem uma); arrastar ou escolher; estados vazios (nenhum usuário online, nenhuma ficha livre), erro, e o que o jogador vê ao ser vinculado ou desvinculado (aviso rápido e abrir a ficha).
@@ -339,5 +340,28 @@ Montada no app, ainda para validar. Código em `Rail.tsx` (barra), `Popups.tsx` 
 3. **Cabeçalho da janela solta:** a prancha não desenha. Usei o nome do menu, a pílula de conexão e "Voltar à mesa" (as mesmas peças da janela solta da ficha, prancha 22).
 4. **Dicas das ferramentas:** a dica agora é só "Nome · tecla", como no desenho; as frases longas de antes ("clique de novo para as configurações", "Alt + clique no mapa") ficam no desenho (legenda) e nesta nota.
 5. **Contador no título do popup:** Tokens e Fichas mostram o número também ao lado do nome (como o selo "4" do desenho).
-6. **Fichas:** o popup mostra a lista de fichas de hoje; a tela de vínculo da prancha 45 vem no PR seguinte.
+6. **Fichas:** o popup virou a tela "Fichas e jogadores" da prancha 45 (veja a seção dela).
 7. **Tela estreita do mestre (701 a 1100 px):** a barra de cima fica apertada (o nome da cena é cortado); o desenho mostra os botões só com ícone nessa largura.
+
+## Prancha 45: vincular ficha a jogador (aguardando validação no app)
+
+Código em `LinkSheets.tsx` (a tela, no menu Fichas do mestre; popup de 1000 × 620), `Home.tsx` (avisos do jogador) e `PlayerPanel.tsx` (menu Ficha sem ficha).
+
+**Como funciona**
+
+- **Duas listas:** fichas à esquerda (busca, filtro Todas / Sem dono / Vinculadas com contador), jogadores à direita (busca, filtro Online / Todos, grupos "Online · N" e "Offline · N"). Escolhe-se a ficha primeiro; cada jogador mostra o botão que faz sentido: "Vincular X" (ciano, sem confirmação), "Trocar para X" (quem já tem ficha, com confirmação âmbar) ou "Vinculado". Offline também pode ser vinculado (botão secundário).
+- **Desvincular:** botão vermelho na ficha escolhida (e no menu "Mais"), com confirmação vermelha; a ficha não é apagada.
+- **Faixas:** a faixa de baixo diz o que aconteceu ("Ana agora controla Zeta. Vê a ficha e move o token."); se o servidor falha, faixa vermelha com "Tentar de novo" e a lista fica como estava.
+- **Estados vazios:** sem jogadores ("Copiar link da mesa") e sem fichas ("Nova ficha").
+- **Celular (até 700 px):** um filtro em grupo troca entre Fichas e Jogadores; tocar numa ficha abre a folha de baixo "Vincular X a…" com os jogadores (online primeiro), "Vincular" ou "Trocar", e "Desvincular" quando a ficha tem dono. A ficha aberta continua com o campo "Dono" logo abaixo do caminho (`OwnerRow`, online primeiro).
+- **O que o jogador vê:** aviso verde "O mestre ligou você à ficha X" com "Abrir ficha" e ponto de novidade no ícone Ficha; aviso ciano "Você não controla mais a ficha X"; o menu Ficha volta a "Você ainda não tem ficha. O mestre escolhe qual ficha é sua. Quando ele vincular, ela abre aqui."
+- **Regra no código:** o servidor já deixava o mestre mudar o dono; "trocar" faz duas chamadas seguidas (a ficha escolhida vai para o jogador e a antiga fica sem dono). Se a segunda falhar, a faixa vermelha oferece tentar de novo.
+
+**Diferenças e decisões**
+
+1. **NPC não existe como tipo:** o app guarda só "dono ou sem dono". A prancha separa "Sem dono" (personagem de jogador) de "NPC · só mestre" (apagado, sem botão). Aqui toda ficha sem dono aparece como "Sem dono" / "Ficha do mestre" e pode ser vinculada.
+2. **Tirar a ficha de outro jogador:** ligar uma ficha que já é de outro jogador ao jogador novo pede uma confirmação âmbar parecida com a de trocar (o desenho não mostra esse caso).
+3. **Criar, abrir e excluir ficha:** a prancha não tem. Pus "Nova ficha" no topo da lista (cria sem dono e já escolhe a ficha) e um menu "Mais" por linha com "Abrir ficha", "Desvincular" e "Excluir".
+4. **Jogador cria a própria ficha:** o desenho só mostra o texto de espera. Mantive um botão secundário "Criar minha própria ficha" (hoje os jogadores preenchem a ficha sozinhos); o Design pode dizer se sai.
+5. **Aviso do jogador:** o botão "Abrir ficha" dentro do aviso e o tom ciano do aviso "desvinculado" são peças novas do aviso rápido (`useToast`). Ficha apagada pelo mestre também mostra o aviso de "não controla mais".
+6. **Cor do jogador:** o avatar da ficha usa a cor do dono (cores de jogador da prancha 19); fichas sem dono ganham uma cor da mesma paleta.

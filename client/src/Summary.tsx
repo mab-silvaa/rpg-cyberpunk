@@ -19,24 +19,13 @@ import {
   type RollReply,
   type RollRequest,
 } from "@vtt/shared";
-import { api } from "./api";
 import { CharacterSheet, Vital } from "./CharacterSheet";
 import { OwnerRow } from "./sheetParts";
 import { RollCard } from "./DicePanel";
 import { useHistoryActions } from "./historyContext";
 import { PING_ICONS, userColor } from "./pointers";
 import { Icon, type IconName } from "./icons";
-import {
-  Badge,
-  Button,
-  Alert,
-  Card,
-  IconButton,
-  MoreMenu,
-  SegmentedFilter,
-  useConfirm,
-  type SegmentOption,
-} from "./ui";
+import { Badge, Button, Alert, Card, IconButton, SegmentedFilter, type SegmentOption } from "./ui";
 
 const name = (c: CharacterView): string => c.data.handle || CHARACTER_NAME_FALLBACK;
 
@@ -694,149 +683,5 @@ export function SheetOverlay({
         </div>
       </div>
     </div>
-  );
-}
-
-type SheetFilter = "todas" | "jogadores" | "npcs";
-
-/** Aba Fichas do mestre: jogadores e NPCs, com HP e filtro. */
-export function GmSheetsPanel({
-  characters,
-  players,
-  onOpen,
-  onCreated,
-  onRemoved,
-  onError,
-}: {
-  characters: CharacterView[];
-  players: PresenceUser[];
-  onOpen: (id: number) => void;
-  onCreated: (c: CharacterView) => void;
-  onRemoved: (id: number) => void;
-  onError: (message: string) => void;
-}) {
-  const confirm = useConfirm();
-  const [filter, setFilter] = useState<SheetFilter>("todas");
-  const ownerName = (c: CharacterView) =>
-    players.find((p) => p.id === c.ownerId)?.name ?? "jogador";
-
-  async function create(ownerId: number | null) {
-    try {
-      const created = await api.createCharacter({ ownerId });
-      onCreated(created);
-    } catch (e) {
-      onError(e instanceof Error ? e.message : "Algo deu errado");
-    }
-  }
-
-  async function remove(c: CharacterView) {
-    const ok = await confirm({
-      title: `Excluir a ficha "${name(c)}"?`,
-      message: "A ficha e o que está nela são apagados.",
-      confirmLabel: "Excluir",
-      danger: true,
-    });
-    if (!ok) return;
-    try {
-      await api.deleteCharacter(c.id);
-      onRemoved(c.id);
-    } catch (e) {
-      onError(e instanceof Error ? e.message : "Algo deu errado");
-    }
-  }
-
-  const mine = characters.filter((c) => c.ownerId !== null);
-  const npcs = characters.filter((c) => c.ownerId === null);
-  const section = (title: string, list: CharacterView[]) =>
-    list.length > 0 && (
-      <>
-        <h4 className="t-block">{title}</h4>
-        <ul className="list">
-          {list.map((c) => (
-            <li key={c.id} className="row">
-              <span className="row-name">
-                <button type="button" onClick={() => onOpen(c.id)}>
-                  {name(c)}
-                </button>
-                <Badge tone={c.ownerId === null ? "gm" : "accent"}>
-                  {c.ownerId === null ? "NPC" : ownerName(c)}
-                </Badge>
-              </span>
-              <span
-                className="t-mono details"
-                style={c.data.hpCurrent <= 0 ? { color: "var(--danger)" } : undefined}
-              >
-                {c.data.hpCurrent}/{maxHp(c.data)}
-              </span>
-              <IconButton
-                icon="sheet"
-                label={`Abrir ficha de ${name(c)}`}
-                size="sm"
-                variant="ghost"
-                onClick={() => onOpen(c.id)}
-              />
-              <MoreMenu
-                label={`Mais ações de ${name(c)}`}
-                items={[
-                  // Só o mestre vê esta aba; o servidor também só deixa o mestre mexer em ficha de NPC.
-                  { label: "Editar ficha", icon: "sheet", onSelect: () => onOpen(c.id) },
-                  { label: "Excluir", icon: "trash", danger: true, onSelect: () => void remove(c) },
-                ]}
-              />
-            </li>
-          ))}
-        </ul>
-      </>
-    );
-
-  const filters: { key: SheetFilter; label: string }[] = [
-    { key: "todas", label: "Todas" },
-    { key: "jogadores", label: "Jogadores" },
-    { key: "npcs", label: "NPCs" },
-  ];
-  return (
-    <>
-      <div className="filter-row">
-        <Badge>{characters.length}</Badge>
-        <span className="grow" />
-        <SegmentedFilter
-          label="Filtrar fichas"
-          options={filters}
-          value={filter}
-          onChange={setFilter}
-          gm
-          size="sm"
-        />
-      </div>
-      {characters.length === 0 && (
-        <StateBox
-          icon="sheet"
-          title="Nenhuma ficha ainda"
-          text="Crie uma ficha de NPC ou para um jogador."
-        />
-      )}
-      {filter !== "npcs" && section("Jogadores", mine)}
-      {filter !== "jogadores" && section("NPCs", npcs)}
-      <div className="actions">
-        <Button icon="plus" onClick={() => void create(null)}>
-          Nova ficha de NPC
-        </Button>
-      </div>
-      <label className="field">
-        <span className="t-label">Nova ficha para um jogador</span>
-        <span className="control">
-          <select value="" onChange={(e) => e.target.value && void create(Number(e.target.value))}>
-            <option value="">Escolha o jogador...</option>
-            {players
-              .filter((p) => !p.isGm)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-          </select>
-        </span>
-      </label>
-    </>
   );
 }
