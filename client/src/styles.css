@@ -6465,3 +6465,355 @@ code {
   text-transform: none;
   font-family: var(--font-body);
 }
+
+/* ---------- Saves do mestre (prancha 47) ---------- */
+.sv-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: max(48px, 8dvh) 16px 16px;
+  background: rgba(7, 8, 13, 0.55);
+}
+.sv-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 560px;
+  max-width: 100%;
+  max-height: min(720px, calc(100dvh - 96px));
+  background: var(--surface-1);
+  border: 1px solid var(--accent);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
+  min-height: 0;
+}
+.sv-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  flex: none;
+  padding: 0 2px 0 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+.sv-head-title {
+  font: 600 12.5px/15px var(--font-display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.sv-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.sv-grow {
+  flex: 1;
+}
+.sv-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+.sv-notice {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.sv-saving {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--accent);
+  font: 500 12.5px/18px var(--font-body);
+}
+.sv-saving svg {
+  animation: sv-spin 1.2s linear infinite;
+}
+@keyframes sv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sv-group {
+  padding: 6px 16px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-dim);
+  font: 600 10.5px/16px var(--font-body);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.sv-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sv-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.sv-row:hover {
+  background: var(--surface-3);
+}
+.sv-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.sv-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sv-title {
+  font: 600 14px/20px var(--font-body);
+  color: var(--text);
+}
+.sv-row.auto .sv-title {
+  color: var(--text-muted);
+}
+.sv-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+}
+.sv-when {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text);
+}
+.sv-date {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-dim);
+}
+.sv-size {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+.sv-foot {
+  padding: 12px 16px;
+  color: var(--text-dim);
+  font: 400 12px/17px var(--font-body);
+}
+.sv-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 36px 24px;
+  text-align: center;
+  color: var(--text-dim);
+}
+.sv-empty h3 {
+  font: 700 16px/20px var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.sv-empty p {
+  max-width: 340px;
+  font: 400 13.5px/20px var(--font-body);
+  color: var(--text-muted);
+}
+.sv-row.skel {
+  pointer-events: none;
+}
+.sv-row.skel:hover {
+  background: transparent;
+}
+.sv-bar {
+  display: block;
+  height: 14px;
+  background: var(--surface-3);
+}
+.sv-bar.thin {
+  height: 10px;
+}
+.sv-bar.btn {
+  flex: none;
+  width: 96px;
+  height: 36px;
+}
+
+/* Confirmação e "Restaurando…" sobre o popup */
+.sv-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(7, 8, 13, 0.55);
+}
+.sv-dialog {
+  width: min(480px, 100%);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75);
+}
+.sv-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+}
+.sv-dialog-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 17px/20px var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.sv-dialog-title svg {
+  flex: none;
+  color: var(--accent);
+}
+.sv-dialog-title.amber svg {
+  color: var(--turn);
+}
+.sv-dialog-text {
+  color: var(--text-muted);
+  font: 400 13px/19px var(--font-body);
+}
+.sv-warn {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+}
+.sv-warn p {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font: 500 13.5px/20px var(--font-body);
+}
+.sv-warn svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--turn);
+}
+.sv-chosen {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sv-chosen strong {
+  font: 600 13px/18px var(--font-body);
+}
+.sv-chosen span:last-child {
+  font: 400 12px/18px var(--font-mono);
+  color: var(--text-muted);
+}
+.sv-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.sv-progress {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+}
+.sv-progress > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  background: var(--accent);
+  animation: sv-slide 1.4s ease-in-out infinite;
+}
+@keyframes sv-slide {
+  from {
+    left: -40%;
+  }
+  to {
+    left: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sv-progress > span {
+    left: 0;
+    width: 62%;
+  }
+}
+
+/* Tela do jogador durante a restauração */
+.sv-player {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: var(--bg);
+  text-align: center;
+}
+.sv-player > svg {
+  color: var(--accent);
+}
+.sv-player h1 {
+  font: 700 18px/22px var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sv-player p {
+  max-width: 380px;
+  font: 400 13.5px/20px var(--font-body);
+  color: var(--text-muted);
+}
+.sv-player .sv-retry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 12.5px/18px var(--font-body);
+  color: var(--accent);
+}
+
+/* Celular: o popup vira tela cheia (prancha 47, seção 04) */
+@media (max-width: 700px) {
+  .sv-overlay {
+    padding: 0;
+    background: var(--surface-1);
+  }
+  .sv-frame {
+    width: 100%;
+    max-height: none;
+    height: 100dvh;
+    border: 0;
+    box-shadow: none;
+  }
+  .sv-head {
+    height: 52px;
+  }
+  .sv-tools {
+    flex-wrap: wrap;
+  }
+  .sv-row {
+    min-height: 68px;
+  }
+}

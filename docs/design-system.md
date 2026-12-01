@@ -282,3 +282,26 @@ Montadas no app, ainda para validar. O que o desenho pediu e o app não faz, ou 
 - **Trava de tokens (37):** o servidor recusa o movimento do jogador (`token:move` e a posição final) e devolve o token ao lugar. O mestre arrasta como sempre. O ajuste vale para a mesa inteira, em todas as cenas, e fica guardado no banco.
 - **Ferramentas (43):** o segundo clique na ferramenta abre o popover (Esc, clique fora ou novo clique fecham). Pincel: régua logarítmica de 4 a 2000 px, valor editável, atalhos de 1, 2, 5 e 10 casas, suavidade da borda, prévia do tamanho sobre o mapa e as teclas `[` e `]` (e Shift + rolar) mudam o tamanho. Régua: metros ou casas. Ping: o tipo do ping de um clique (um clique rápido com o Ping armado ou Alt envia esse tipo, sem abrir a roda). Retângulo: revelar ou cobrir. Os valores ficam lembrados neste navegador.
 - **Salvar (39):** Ctrl+S salva a mesa; o aviso de mais de 7 dias sem backup agora é uma faixa embaixo da barra, com "Salvar agora" e "Dispensar até amanhã", no lugar do aviso antigo da aba Cena. Na barra, os rótulos dos botões somem em janelas menores que 1500 px (ficam os ícones com o nome acessível).
+
+## Prancha 47: tela "Saves" do mestre (aguardando validação no app)
+
+Lista de saves manuais e automáticos, restaurar com confirmação e a tela de espera do jogador. Código em `Saves.tsx` (cliente) e `saves.ts` + `runtime.ts` (servidor).
+
+**Como funciona**
+
+- Os saves são os backups da pasta de backups (manuais) e de `auto/` (autosaves e os "Antes de restaurar"). A lista vem de `GET /api/saves`; só o mestre acessa.
+- Restaurar (`POST /api/saves/:id/restore`, só o mestre): confere o arquivo (save quebrado é recusado e ninguém cai), avisa e desconecta os jogadores, guarda o estado atual como `salandra-antes-restaurar-DATA.zip` em `auto/` (aparece como "Antes de restaurar", tipo Automático; ficam os 10 mais novos) e só então reinicia o app por dentro (fecha, troca `vtt.db` e `uploads/` e sobe de novo na mesma porta, sem derrubar o processo nem o Docker). Se a gravação do "Antes de restaurar" falhar, nada é restaurado.
+- Enquanto restaura, `/api/*` responde 503 e o socket recusa conexões. O mestre acompanha por `GET /api/saves/restore-status` (o resultado fica em `restore-status.json` dentro de `data/`), recarrega a página ao terminar e o popup reabre com o aviso verde.
+- O jogador recebe `table:restoring` e vê a tela de espera: tenta `/api/health` a cada 5 s e recarrega quando o app volta. Se o nome dele não existir no save restaurado, cai na entrada.
+- A restauração usa a mesma lógica do `npm run restore` (`restoreBackup`), em modo "no lugar": não cria a pasta `data.before-restore-*` ao lado, porque o "Antes de restaurar" já é a volta.
+
+**Diferenças em relação à prancha**
+
+- **Onde abre:** a barra esquerda e o menu "Mesa do mestre" (prancha 44) ainda não existem. O popup abre pelo botão "Abrir saves" no painel "Saves" da aba Mesa. No celular ocupa a tela toda.
+- **Janela:** o cabeçalho tem só o botão Fechar (sem minimizar nem janela solta, que dependem do sistema de popups da prancha 44). Esc fecha, menos durante a confirmação e a restauração.
+- **Nomes:** o app não dá nome aos saves, então a lista mostra "Save manual", "Save automático" e "Antes de restaurar" (os nomes "Fim da sessão 12" do desenho exigiriam um campo de nome no "Salvar").
+- **Barra de andamento:** o app não sabe o andamento, então a barra é indeterminada (com movimento reduzido fica parada em 62 %).
+- **Hora:** vem do horário em que o arquivo foi gravado. O primeiro "Hoje" muda à meia-noite do navegador do mestre.
+- **Filtro sem resultado:** não está no desenho; usa o mesmo bloco do vazio, com "Nenhum save desse tipo".
+- **Celular:** o botão "Salvar agora" fica numa linha própria abaixo do filtro (o desenho o põe no cabeçalho).
+- **Intervalo do autosave:** não aparece em nenhuma tela, como pedido.

@@ -54,6 +54,42 @@ export interface BackupStatus {
   lastBackupAt: string | null;
 }
 
+/** De onde veio um save: botão Salvar, autosave do app ou o estado guardado antes de uma restauração. */
+export type SaveOrigin = "manual" | "auto" | "before-restore";
+
+/** Um save da lista da tela "Saves" (prancha 47). */
+export interface SaveEntry {
+  /** Identificador estável para restaurar (nunca um caminho). */
+  id: string;
+  /** Manual (botão Salvar) ou automático (autosave e "Antes de restaurar"). */
+  kind: "manual" | "auto";
+  origin: SaveOrigin;
+  /** Quando foi gravado (ISO). */
+  at: string;
+  bytes: number;
+}
+
+export interface SavesList {
+  saves: SaveEntry[];
+}
+
+/** Resposta de "Restaurar": a restauração começou; o servidor reinicia sozinho em seguida. */
+export interface RestoreStarted {
+  restoreId: string;
+  /** O save "Antes de restaurar" que guarda o estado de agora. */
+  before: SaveEntry;
+}
+
+export interface RestoreStatus {
+  /** idle = nenhuma restauração registrada. */
+  state: "idle" | "restoring" | "done" | "error";
+  restoreId?: string;
+  /** Save que foi restaurado. */
+  save?: SaveEntry;
+  /** Motivo, quando deu erro. */
+  error?: string;
+}
+
 export interface HealthResponse {
   status: "ok";
   version: string;
@@ -176,6 +212,8 @@ export interface ServerToClientEvents {
   "map:hidden": (hidden: boolean) => void;
   /** O mestre travou ou liberou o movimento dos tokens dos jogadores. */
   "table:players-move": (allowed: boolean) => void;
+  /** O mestre está restaurando um save: o servidor desconecta os jogadores em seguida. */
+  "table:restoring": () => void;
   /** Régua de outro jogador; null quando ele a solta. */
   "ruler:update": (userId: number, ruler: RulerState | null) => void;
   /** Token novo ou alterado. */

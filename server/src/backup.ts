@@ -137,13 +137,11 @@ export interface RestoreResult {
   previous: string | null;
 }
 
-/** Restaura um backup em dataDir. Dados existentes só são substituídos com force e vão para uma pasta de segurança. */
-export function restoreBackup(
+/** Lê o .zip e confere o que dá para conferir sem abrir o banco: manifesto, versão e vtt.db presente. */
+export function readBackup(
   zipPath: string,
-  dataDir: string,
   migrationsDir: string,
-  options: { force?: boolean; now?: Date } = {},
-): RestoreResult {
+): { entries: Record<string, Uint8Array>; dbBytes: Uint8Array } {
   let entries: Record<string, Uint8Array>;
   try {
     entries = unzipSync(new Uint8Array(fs.readFileSync(zipPath)));
@@ -171,6 +169,25 @@ export function restoreBackup(
 
   const dbBytes = entries["vtt.db"];
   if (!dbBytes) throw new Error("Backup sem vtt.db.");
+  return { entries, dbBytes };
+}
+
+/** Restaura um backup em dataDir. Dados existentes só são substituídos com force e vão para uma pasta de segurança. */
+export function restoreBackup(
+  zipPath: string,
+  dataDir: string,
+  migrationsDir: string,
+  options: {
+    force?: boolean;
+    now?: Date;
+    /**
+     * Troca só vtt.db e uploads/ dentro do próprio dataDir, sem pasta de segurança ao lado.
+     * É o caminho do app rodando (o chamador já guardou o estado atual num save "Antes de restaurar").
+     */
+    inPlace?: boolean;
+  } = {},
+): RestoreResult {
+  const { entries, dbBytes } = readBackup(zipPath, migrationsDir);
 
   // Valida o banco numa pasta temporária antes de tocar nos dados atuais.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "salandra-restore-"));
@@ -198,6 +215,7 @@ export function restoreBackup(
     }
 
     fs.mkdirSync(dataDir, { recursive: true });
+    if (hasData && options.inPlace) return swapInPlace(entries, tmpDb, dataDir);
     let previous: string | null = null;
     if (hasData) {
       previous = `${dataDir}.before-restore-${stamp(options.now ?? new Date())}`;
@@ -230,6 +248,36 @@ export function restoreBackup(
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+/** Grava as imagens do backup numa pasta ao lado e troca banco e uploads/ por renomeação (sem janela com a pasta pela metade). */
+function swapInPlace(
+  entries: Record<string, Uint8Array>,
+  newDb: string,
+  dataDir: string,
+): RestoreResult {
+  const stage = path.join(dataDir, "uploads.restoring");
+  fs.rmSync(stage, { recursive: true, force: true });
+  fs.mkdirSync(stage, { recursive: true });
+  let uploads = 0;
+  for (const [name, bytes] of Object.entries(entries)) {
+    const match = /^uploads\/([^/\\]+)$/.exec(name);
+    if (!match || !isSafeUploadName(match[1]!)) continue;
+    fs.writeFileSync(path.join(stage, match[1]!), bytes);
+    uploads++;
+  }
+  fs.copyFileSync(newDb, path.join(dataDir, "vtt.db.restoring"));
+
+  const dbPath = path.join(dataDir, "vtt.db");
+  const uploadsPath = path.join(dataDir, "uploads");
+  // O banco antigo não pode deixar WAL/SHM para trás: eles valeriam para o arquivo novo.
+  for (const f of ["vtt.db-wal", "vtt.db-shm"]) fs.rmSync(path.join(dataDir, f), { force: true });
+  fs.renameSync(path.join(dataDir, "vtt.db.restoring"), dbPath);
+  fs.rmSync(`${uploadsPath}.old`, { recursive: true, force: true });
+  if (fs.existsSync(uploadsPath)) fs.renameSync(uploadsPath, `${uploadsPath}.old`);
+  fs.renameSync(stage, uploadsPath);
+  fs.rmSync(`${uploadsPath}.old`, { recursive: true, force: true });
+  return { uploads, previous: null };
 }
 
 /** Sem DATA_DIR, usa data/ (Docker) se já tiver banco; senão data-dev/ (desenvolvimento). */

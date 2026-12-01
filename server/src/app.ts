@@ -1,5 +1,7 @@
 import { Pointers } from "./pointers.js";
 import { backupErrorMessage, createBackup, lastBackupAt } from "./backup.js";
+import { defaultMigrationsDir } from "./db.js";
+import { RestoreGate, registerSaveRoutes } from "./saves.js";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -15,6 +17,7 @@ import type {
   LoginRequest,
   LoginResponse,
   PresenceUser,
+  SaveEntry,
   ServerToClientEvents,
   SocketData,
   TunnelInfo,
@@ -79,13 +82,22 @@ export interface AppContext {
   close: () => Promise<void>;
 }
 
+export interface AppHooks {
+  /**
+   * Reinicia o app com o save escolhido (prancha 47). Sem isto a restauração fica desligada
+   * (por exemplo, nos testes que não montam o runtime).
+   */
+  restoreSave?: (zipPath: string, restoreId: string, entry: SaveEntry) => void;
+}
+
 const fail = (res: Response, status: number, error: string): void => {
   const body: ApiError = { error };
   res.status(status).json(body);
 };
 
-export function createApp(config: Config, db: Database.Database): AppContext {
+export function createApp(config: Config, db: Database.Database, hooks: AppHooks = {}): AppContext {
   const app = express();
+  const gate = new RestoreGate();
   if (config.trustProxy) app.set("trust proxy", 1);
   // Notas e fichas podem ser grandes; o resto das rotas aceita pouco.
   const smallJson = express.json({ limit: "10kb" });
@@ -98,6 +110,13 @@ export function createApp(config: Config, db: Database.Database): AppContext {
       ? bigJson
       : smallJson)(req, res, next),
   );
+
+  // Durante a restauração o banco vai ser trocado: ninguém grava nada e o /api/health avisa que ainda não voltou.
+  app.use((req, res, next) => {
+    if (!gate.restoring || !req.path.startsWith("/api")) return next();
+    if (req.path === "/api/saves/restore-status") return next();
+    fail(res, 503, "O mestre está restaurando a mesa. Tente de novo em instantes.");
+  });
 
   const users = new Users(db);
   const presence = new Presence();
@@ -331,6 +350,25 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     }
   });
 
+  // Tela "Saves" (prancha 47): lista os saves e restaura um. Sem o gancho de reinício, não restaura.
+  const restoreSave = hooks.restoreSave;
+  registerSaveRoutes({
+    app,
+    dataDir: config.dataDir,
+    backupDir: config.backupDir,
+    migrationsDir: defaultMigrationsDir,
+    gate,
+    requireGm,
+    kickPlayers: async () => {
+      io.to("players").emit("table:restoring");
+      // Dá tempo de o aviso chegar antes de a conexão cair.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      io.in("players").disconnectSockets(true);
+    },
+    restart: (zipPath, restoreId, entry) => restoreSave?.(zipPath, restoreId, entry),
+    enabled: restoreSave !== undefined,
+  });
+
   app.get("/api/tunnel", requireGm, async (_req, res) => {
     const info = await readTunnel(config.tunnelMetricsUrl);
     res.json(info);
@@ -486,6 +524,7 @@ export function createApp(config: Config, db: Database.Database): AppContext {
   }
 
   io.use((socket, next) => {
+    if (gate.restoring) return next(new Error("restoring"));
     const user = userFromCookie(socket.handshake.headers.cookie);
     if (!user) return next(new Error("unauthorized"));
     socket.data.user = user;
@@ -536,7 +575,10 @@ export function createApp(config: Config, db: Database.Database): AppContext {
     httpServer,
     io,
     close: async () => {
-      await io.close();
+      const closing = io.close();
+      // Conexões HTTP paradas (keep-alive) seguram o close; na restauração o servidor precisa soltar a porta já.
+      httpServer.closeAllConnections();
+      await closing;
       if (httpServer.listening) {
         await new Promise<void>((resolve) => httpServer.close(() => resolve()));
       }
