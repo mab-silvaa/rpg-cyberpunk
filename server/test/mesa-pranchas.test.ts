@@ -136,10 +136,10 @@ describe("Suavidade da borda da fog (prancha 42)", () => {
   const patch = (body: object, cookie = gm) =>
     api<FogState & ApiError>(server, "PATCH", `/api/scenes/${scene.id}/fog`, { cookie, body });
 
-  it("começa em 0,5 quadrado e o mestre escolhe entre os cinco valores", async () => {
+  it("começa em 0,25 quadrado e o mestre escolhe entre os cinco valores", async () => {
     const first = await api<FogState>(server, "GET", `/api/scenes/${scene.id}/fog`, { cookie: gm });
-    expect(first.body.blur).toBe(0.5);
-    for (const blur of [0, 0.25, 1, 2, 0.5]) {
+    expect(first.body.blur).toBe(0.25);
+    for (const blur of [0, 0.5, 1, 2, 0.25]) {
       const res = await patch({ blur });
       expect(res.status).toBe(200);
       expect(res.body.blur).toBe(blur);

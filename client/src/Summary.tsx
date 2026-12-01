@@ -21,6 +21,7 @@ import {
 } from "@vtt/shared";
 import { api } from "./api";
 import { CharacterSheet, Vital } from "./CharacterSheet";
+import { OwnerRow } from "./sheetParts";
 import { RollCard } from "./DicePanel";
 import { useHistoryActions } from "./historyContext";
 import { PING_ICONS, userColor } from "./pointers";
@@ -679,6 +680,15 @@ export function SheetOverlay({
               onBack: windowMode ? windowMode.onReturn : onClose,
               onFichas,
               actions,
+              below:
+                onAssign && players ? (
+                  <OwnerRow
+                    characterName={name(character)}
+                    ownerId={character.ownerId}
+                    players={players}
+                    onAssign={onAssign}
+                  />
+                ) : undefined,
             }}
           />
         </div>

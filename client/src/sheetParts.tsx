@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./icons";
-import { Badge, IconButton } from "./ui";
+import type { PresenceUser } from "@vtt/shared";
+import { Badge, Button, IconButton } from "./ui";
 
 /* Peças da ficha das pranchas 33 a 36: faixa de caminho, selo de ferimento, Role, Rank e número editável. */
 
@@ -625,6 +626,132 @@ export function SheetStrip({
           {humanity} / {humanityMax}
         </b>
       </span>
+    </div>
+  );
+}
+
+/**
+ * Dono da ficha no celular (prancha 45, seção 05): linha de 52 px logo abaixo do caminho, só para o
+ * mestre. Abre uma folha de baixo com "Sem dono" no topo e os jogadores (online primeiro).
+ * No PC o seletor continua nas ações da faixa; esta linha só aparece abaixo de 520 px.
+ */
+export function OwnerRow({
+  characterName,
+  ownerId,
+  players,
+  onAssign,
+}: {
+  characterName: string;
+  ownerId: number | null;
+  players: PresenceUser[];
+  onAssign: (ownerId: number | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<number | null>(ownerId);
+  const labelId = useId();
+  const list = players
+    .filter((p) => !p.isGm)
+    .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, "pt-BR"));
+  const owner = list.find((p) => p.id === ownerId);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [open]);
+
+  const options: { id: number | null; name: string; note: string; online?: boolean }[] = [
+    { id: null, name: "Sem dono", note: "Só o mestre edita a ficha." },
+    ...list.map((p) => ({
+      id: p.id,
+      name: p.name,
+      note: p.id === ownerId ? "Dono atual" : p.online ? "Online" : "Offline",
+      online: p.online,
+    })),
+  ];
+
+  return (
+    <div className="owner-row">
+      <button
+        type="button"
+        className="owner-row-btn"
+        aria-haspopup="dialog"
+        onClick={() => {
+          setChosen(ownerId);
+          setOpen(true);
+        }}
+      >
+        <span className="t-label">Dono</span>
+        <span className="owner-row-name">{owner ? owner.name : "Sem dono"}</span>
+        {owner && (
+          <Badge tone={owner.online ? "ok" : "muted"}>{owner.online ? "online" : "offline"}</Badge>
+        )}
+        <Icon name="chevr" size={16} />
+      </button>
+      {open &&
+        createPortal(
+          <div
+            className="scrim sheet skill-sheet-scrim"
+            onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}
+          >
+            <div className="skill-sheet" role="dialog" aria-modal="true" aria-labelledby={labelId}>
+              <div className="skill-sheet-head">
+                <span className="t-label" id={labelId}>
+                  Dono de {characterName}
+                </span>
+                <IconButton
+                  icon="x"
+                  label="Fechar"
+                  variant="ghost"
+                  onClick={() => setOpen(false)}
+                />
+              </div>
+              <ul className="skill-list sheet" role="listbox" aria-labelledby={labelId}>
+                {options.map((o) => (
+                  <li
+                    key={o.id ?? "none"}
+                    role="option"
+                    aria-selected={chosen === o.id}
+                    className={chosen === o.id ? "on" : ""}
+                    tabIndex={0}
+                    onClick={() => setChosen(o.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setChosen(o.id);
+                      }
+                    }}
+                  >
+                    <span className="skill-opt-name">{o.name}</span>
+                    <span className="skill-opt-cat">{o.note}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="skill-sheet-foot">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  block
+                  onClick={() => {
+                    if (chosen !== ownerId) onAssign(chosen);
+                    setOpen(false);
+                  }}
+                >
+                  Salvar
+                </Button>
+                <Button size="lg" block onClick={() => setOpen(false)}>
+                  Cancelar
+                </Button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

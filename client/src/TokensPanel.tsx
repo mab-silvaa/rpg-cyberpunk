@@ -61,9 +61,10 @@ interface FormValues {
 }
 
 /**
- * As onze cores de token da prancha 40: as seis dos jogadores (na ordem das cores de cursor), o
- * laranja padrão de NPC e as quatro novas. Âmbar fica de fora (é o anel da vez) e o magenta do
- * mestre (#FF4FA8) também.
+ * As dez cores de token da prancha 48 (a 40 tinha onze): as seis dos jogadores (na ordem das cores
+ * de cursor), o laranja padrão de NPC e magenta, menta e cinza. O vermelho saiu porque ficava a 9° do
+ * anel hostil; para marcar um NPC como perigoso o caminho é o anel hostil. Âmbar fica de fora (é o
+ * anel da vez) e o magenta do mestre (#FF4FA8) também.
  */
 const OWNER_COLORS: { hex: string; name: string }[] = [
   { hex: "#22e5ff", name: "Ciano" },
@@ -73,7 +74,6 @@ const OWNER_COLORS: { hex: string; name: string }[] = [
   { hex: "#ff7a9c", name: "Rosa" },
   { hex: "#f2f6ff", name: "Branco" },
   { hex: "#ff7a59", name: "Laranja" },
-  { hex: "#e8453c", name: "Vermelho" },
   { hex: "#d65cff", name: "Magenta" },
   { hex: "#3ddcb0", name: "Menta" },
   { hex: "#8a93ad", name: "Cinza" },

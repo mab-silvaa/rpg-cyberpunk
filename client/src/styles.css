@@ -2429,6 +2429,43 @@ code {
   min-width: 160px;
 }
 
+/* Dono da ficha no celular (prancha 45): linha de 52 px abaixo do caminho; no PC fica nas ações da faixa. */
+.owner-row {
+  display: none;
+}
+@media (max-width: 519px) {
+  .owner-row {
+    display: block;
+    flex: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .owner-row-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 52px;
+    padding: 0 16px;
+    border: 0;
+    background: var(--surface-1);
+    color: var(--text);
+    font: 500 14px var(--font-body);
+    text-align: left;
+    cursor: pointer;
+  }
+  .owner-row-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .owner-row-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 /* Ficha em folha única (prancha 12) */
 .paper {
   display: flex;

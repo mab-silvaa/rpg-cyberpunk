@@ -19,7 +19,7 @@ export type FogShapeInput =
 
 /** Suavidade da borda da fog, em quadrados do grid (prancha 42). 0 = corte seco. */
 export const FOG_BLUR_OPTIONS = [0, 0.25, 0.5, 1, 2] as const;
-export const FOG_BLUR_DEFAULT = 0.5;
+export const FOG_BLUR_DEFAULT = 0.25;
 export const isFogBlur = (v: unknown): v is number =>
   typeof v === "number" && (FOG_BLUR_OPTIONS as readonly number[]).includes(v);
 
