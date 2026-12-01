@@ -76,6 +76,15 @@ const PATHS = {
   numbered: '<path d="M10 6h10M10 12h10M10 18h10M4 5h1v4M4 9h2M4 15h2l-2 3h2"/>',
   quote: '<path d="M5 6v12M9 8h10M9 12h10M9 16h6"/>',
   rule: '<path d="M3 12h18"/>',
+  // Prancha 44: barra esquerda e chrome dos popups.
+  scene: '<rect x="3" y="5" width="18" height="14"/><path d="M3 15l5-4 4 3 3-2 6 5"/>',
+  swords:
+    '<path d="M4 4l9 9M4 4v4M4 4h4M20 4l-9 9M20 4v4M20 4h-4M7 17l-3 3M17 17l3 3M9 15l-2 2M15 15l2 2"/>',
+  history: '<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>',
+  ring: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/>',
+  rect: '<rect x="4" y="6" width="16" height="12"/>',
+  grip: '<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>',
+  dash: '<path d="M6 18h12"/>',
   // Prancha 40: formas de token (seletor do formulário).
   shapeCircle: '<circle cx="12" cy="12" r="8"/>',
   shapeHexagon: '<path d="M12 20L5.2 16V8L12 4l6.8 4v8z"/>',

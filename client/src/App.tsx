@@ -16,7 +16,9 @@ export function App() {
     api.me().then(setUser, () => setUser(null));
   }, []);
 
-  const sheetId = Number(new URLSearchParams(window.location.search).get("ficha"));
+  const query = new URLSearchParams(window.location.search);
+  const sheetId = Number(query.get("ficha"));
+  const menu = query.get("menu") ?? undefined;
   const logout = useCallback(() => setUser(null), []);
 
   if (user === undefined) return null;
@@ -29,7 +31,7 @@ export function App() {
       ) : user ? (
         <SkillCatalogProvider isGm={user.isGm}>
           <PlayerNotesProvider>
-            <Home user={user} onLogout={logout} />
+            <Home user={user} onLogout={logout} popout={menu} />
           </PlayerNotesProvider>
         </SkillCatalogProvider>
       ) : (

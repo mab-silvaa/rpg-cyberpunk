@@ -58,7 +58,7 @@ Como usar a lista:
   - **"Esconder mapa":** desenho do botão e do selo "Mapa escondido" para o mestre, e **a tela do jogador com aviso próprio** ("o mestre está preparando o mapa"; hoje reaproveita "Nenhuma cena ativa"), no PC e no celular.
   - **Formas de token:** círculo (jogador), hexágono (NPC), quadrado, losango e triângulo. Falta desenhar e aprovar as formas, o seletor com ícones no formulário do token e como ficam, em **cada forma**, o anel hostil (hoje é sempre redondo), a foto, as iniciais, o selo de derrotado, o anel de seleção, a etiqueta, a pilha de tokens e a foto de 96 px do cartão (hoje só vira hexágono para o hexágono).
   - **Paleta de cores do token:** além das cores originais, entraram vermelho, magenta, menta e cinza (tiradas dos tokens `danger`, `gm`, `ok` e texto suave). Falta o Design aprovar a paleta completa e dizer quais combinam com o anel hostil e com o selo do mestre.
-  - **Menu lateral minimizável:** alça na borda do menu (hoje um botão de seta no fim da barra de cima, ícone `chevl` novo) e a versão recolhida em **trilho de ícones**. Ver também o item **k**, que muda esta região.
+  - **Menu lateral minimizável:** deixou de existir com a prancha 44 (item **k**): a barra esquerda tem 56 px fixos e cada menu é um popup com o próprio botão de minimizar.
 
 ### Notas e fog
 
@@ -84,6 +84,7 @@ Como usar a lista:
   - Desenhar: o popover (ponta, posição acima ou abaixo da barra, fechar por Esc, clique fora ou novo clique), o slider (de 4 a 2000 px no código; o que mostrar: valor numérico editável, prévia do tamanho sobre o mapa, atalhos de tamanho em casas da grade), o que cada ferramenta tem dentro (ex.: blur das bordas da fog, ver item **i**), e o aspecto no celular se o mestre usar.
   - Hoje: uma caixa de número ("Tamanho do pincel (px)") ao lado dos botões de fog; a ferramenta selecionada não faz nada ao ser clicada de novo.
 - [ ] **k. Barra esquerda com todos os ícones dos menus, popups arrastáveis e popout**
+  - **Desenhado (prancha 44) e montado no app; falta validar.** O que ficou diferente do desenho está em "Prancha 44", abaixo.
   - O quê: os menus que hoje ficam no painel da direita (mestre: Cena, Tokens, Combate, Notas, Mesa, Fichas, Skills, Histórico; jogador: Ficha, Histórico e, no celular, Mesa) passam a ser ícones numa barra à esquerda, junto das ferramentas do mapa. Cada ícone abre o menu num popup que o usuário arrasta, e que pode sair para uma janela do navegador como a ficha já faz (`SheetWindow.tsx`).
   - Onde: toda a mesa no PC (mestre e jogador).
   - Desenhar: a barra esquerda completa (ordem, grupos, divisórias, contadores e bolinhas de novidade que hoje ficam nas abas, selo "mapa escondido"), o chrome do popup (barra de título arrastável, fechar, minimizar, ícone de janela externa, tamanho mínimo e máximo, foco e ordem quando há vários abertos, encaixe nas bordas, o que acontece quando a tela diminui), o estado "em janela solta" (o ícone marcado), e o mapa ocupando a largura inteira. Define também o destino do item **g** (menu lateral minimizável) e do botão "Salvar" e dos selos que hoje ficam na barra de cima. Celular: provavelmente continua como está; confirmar.
@@ -315,3 +316,28 @@ Lista de saves manuais e automáticos, restaurar com confirmação e a tela de e
 - **Filtro sem resultado:** não está no desenho; usa o mesmo bloco do vazio, com "Nenhum save desse tipo".
 - **Celular:** o botão "Salvar agora" fica numa linha própria abaixo do filtro (o desenho o põe no cabeçalho).
 - **Intervalo do autosave:** não aparece em nenhuma tela, como pedido.
+
+## Prancha 44: barra esquerda e popups (aguardando validação no app)
+
+Montada no app, ainda para validar. Código em `Rail.tsx` (barra), `Popups.tsx` (popups, encaixe e janela solta), `GmPanel.tsx` (`GmMenu` é o conteúdo de cada menu do mestre) e `Home.tsx` (monta tudo).
+
+**Como funciona**
+
+- **Barra de 56 px** à esquerda: ferramentas do mapa (Mover V, Régua R, Ping P; mestre com névoa: Revelar E, Cobrir C, Retângulo T; segundo clique abre o popover da prancha 43), uma linha, e os menus. Mestre: Cena, Tokens, Combate, Notas, Mesa, Fichas, Skills, Histórico (teclas 1 a 8). Jogador: Ficha, Notas, Histórico (1 a 3). Dica com o nome e a tecla ao passar o mouse ou focar com o teclado.
+- **Indicadores:** contador cinza em Tokens e Fichas, âmbar no Combate durante o combate, ponto ciano no Histórico quando chega novidade, quadrado magenta com olho riscado na Cena com o mapa escondido, seta no canto quando o menu está em janela solta, traço ciano cheio com o popup na frente e traço apagado com ele atrás.
+- **Popup:** barra de título de 40 px que arrasta, minimizar, janela solta e fechar; canto de baixo à direita redimensiona (mínimo 320 × 240, máximo 90 % do mapa); clicar em qualquer ponto traz para a frente; Esc fecha o popup em foco (só com o teclado dentro dele; um campo ou menu aberto cuida do próprio Esc); até 4 abertos, o quinto fecha o mais antigo; posição e tamanho lembrados por menu neste navegador; a 16 px da borda do mapa ou de outro popup aparece uma guia ciana e ele gruda (Alt desliga). A primeira abertura procura um vão livre da direita para a esquerda.
+- **Tela pequena (de 701 a 1100 px):** o menu abre encaixado à direita, com a altura toda, um por vez, sem arrastar.
+- **Janela solta:** abre `/?menu=NOME` numa janela do navegador com a própria conexão com a mesa; o ícone da barra leva até ela (com o aviso "está em janela solta" e "Trazer de volta"); fechar a janela traz o popup de volta para o mesmo lugar.
+- **Ver como jogador:** os ícones dos menus ficam desativados e os popups somem; ao voltar eles reaparecem como estavam.
+- **Saves (prancha 47):** continua abrindo pelo botão "Abrir saves" do menu Mesa, agora como um popup de 560 px do mesmo sistema (arrasta, minimiza e fecha). Enquanto confirma ou restaura, não dá para fechar.
+- **Celular:** o jogador mantém as abas embaixo e as folhas de baixo. O mestre num celular (até 700 px) mantém o painel de abas embaixo do mapa, como antes.
+
+**Diferenças e decisões**
+
+1. **"R2" virou "T2":** o desenho escreve "R2 = rodada 2"; o app já trocou "Rodada" por "Turno" em tudo que aparece na tela.
+2. **Janela solta sem Cena e sem Saves:** a janela solta é uma segunda página da mesa, com a própria conexão. A prévia de cena (Cena) e a lista de cenas moram na janela da mesa, então esses dois menus não têm o botão de janela solta. Nos outros, escolher um token na lista seleciona só naquela janela (a seleção não passa para o mapa da mesa); o que muda no servidor (fichas, tokens, notas, histórico) aparece nas duas.
+3. **Cabeçalho da janela solta:** a prancha não desenha. Usei o nome do menu, a pílula de conexão e "Voltar à mesa" (as mesmas peças da janela solta da ficha, prancha 22).
+4. **Dicas das ferramentas:** a dica agora é só "Nome · tecla", como no desenho; as frases longas de antes ("clique de novo para as configurações", "Alt + clique no mapa") ficam no desenho (legenda) e nesta nota.
+5. **Contador no título do popup:** Tokens e Fichas mostram o número também ao lado do nome (como o selo "4" do desenho).
+6. **Fichas:** o popup mostra a lista de fichas de hoje; a tela de vínculo da prancha 45 vem no PR seguinte.
+7. **Tela estreita do mestre (701 a 1100 px):** a barra de cima fica apertada (o nome da cena é cortado); o desenho mostra os botões só com ícone nessa largura.
