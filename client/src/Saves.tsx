@@ -266,11 +266,17 @@ export function SavesPopup({
   backup,
   restored,
   onClose,
+  bare,
+  onBusy,
 }: {
   backup: Backup;
   /** Restauração que acabou de terminar (a página recarregou): mostra o aviso verde. */
   restored: { save: SaveEntry; at: string } | null;
   onClose: () => void;
+  /** Dentro de um popup da mesa (prancha 44): o título, fechar e Esc ficam por conta do popup. */
+  bare?: boolean;
+  /** Confirmando ou restaurando: o popup não pode ser fechado agora. */
+  onBusy?: (busy: boolean) => void;
 }) {
   const mobile = useNarrowScreen();
   const [saves, setSaves] = useState<SaveEntry[] | null>(null);
@@ -305,12 +311,16 @@ export function SavesPopup({
 
   const busy = phase.kind === "restoring" || phase.kind === "confirm";
   useEffect(() => {
+    onBusy?.(busy);
+  }, [busy, onBusy]);
+  useEffect(() => {
+    if (bare) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !busy) onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, busy]);
+  }, [onClose, busy, bare]);
 
   const counts = useMemo(
     () => ({
@@ -355,6 +365,172 @@ export function SavesPopup({
   const loading = saves === null && !loadError;
   const empty = saves !== null && saves.length === 0;
 
+  const content = (
+    <>
+      <div className="sv-tools">
+        <SegmentedFilter
+          label="Tipo de save"
+          size={mobile ? "md" : "sm"}
+          value={filter}
+          onChange={setFilter}
+          disabled={loading || loadError}
+          options={[
+            {
+              key: "todos",
+              label: "Todos",
+              count: loading || loadError ? undefined : counts.todos,
+            },
+            {
+              key: "manual",
+              label: "Manuais",
+              count: loading || loadError ? undefined : counts.manual,
+            },
+            {
+              key: "auto",
+              label: mobile ? "Auto" : "Automáticos",
+              count: loading || loadError ? undefined : counts.auto,
+            },
+          ]}
+        />
+        <span className="sv-grow" />
+        <Button
+          variant="primary"
+          size={mobile ? "md" : "sm"}
+          icon={saving ? "refresh" : "save"}
+          disabled={saving || loading || phase.kind === "restoring"}
+          onClick={() => void saveNow()}
+        >
+          Salvar agora
+        </Button>
+      </div>
+
+      <div className="sv-body">
+        {phase.kind === "done" && (
+          <div className="sv-notice">
+            <Alert tone="ok">
+              <b className="toast-title">Mesa restaurada</b>
+              <span className="toast-detail">
+                {phase.save.origin === "before-restore"
+                  ? "Save “Antes de restaurar”"
+                  : NAMES[phase.save.origin]}{" "}
+                ({dayLabel(new Date(phase.save.at)).toLowerCase()}, {hhmm(new Date(phase.save.at))}
+                ). O estado anterior foi guardado como “Antes de restaurar”.
+              </span>
+            </Alert>
+          </div>
+        )}
+        {phase.kind === "error" && (
+          <div className="sv-notice">
+            <Alert tone="danger">
+              <b className="toast-title">Não foi possível restaurar</b>
+              <span className="toast-detail">
+                A mesa continua como estava. Os jogadores podem entrar de novo.
+                {phase.message ? ` ${phase.message}` : ""}
+              </span>
+            </Alert>
+          </div>
+        )}
+        {saving && (
+          <div className="sv-saving" role="status">
+            <Icon name="refresh" size={14} />
+            Salvando agora…
+          </div>
+        )}
+
+        {loading && (
+          <ul className="sv-list" aria-busy="true" aria-label="Carregando os saves">
+            {[0, 1, 2, 3].map((i) => (
+              <li key={i} className="sv-row skel" aria-hidden="true">
+                <div className="sv-main">
+                  <span className="sv-bar" style={{ width: i % 2 ? "34%" : "46%" }} />
+                  <span className="sv-bar thin" style={{ width: "58%" }} />
+                </div>
+                <span className="sv-bar btn" />
+              </li>
+            ))}
+          </ul>
+        )}
+        {loadError && (
+          <div className="sv-notice">
+            <Alert
+              tone="danger"
+              action={
+                <Button size="sm" icon="refresh" onClick={load}>
+                  Tentar de novo
+                </Button>
+              }
+            >
+              <b className="toast-title">Não foi possível carregar os saves.</b>
+              <span className="toast-detail">Verifique a conexão. Nenhum save foi apagado.</span>
+            </Alert>
+          </div>
+        )}
+        {empty && (
+          <div className="sv-empty">
+            <Icon name="save" size={28} />
+            <h3>Nenhum save ainda</h3>
+            <p>
+              Os automáticos aparecem aqui durante a sessão. Para guardar agora, use “Salvar agora”.
+            </p>
+            <Button variant="primary" icon="save" disabled={saving} onClick={() => void saveNow()}>
+              Salvar agora
+            </Button>
+          </div>
+        )}
+        {saves && saves.length > 0 && shown.length === 0 && (
+          <div className="sv-empty">
+            <Icon name="save" size={28} />
+            <h3>Nenhum save desse tipo</h3>
+            <p>Troque o filtro para ver os outros saves.</p>
+          </div>
+        )}
+        {groups.map((group) => (
+          <section key={group.label} aria-label={group.label}>
+            <h3 className="sv-group">{group.label}</h3>
+            <ul className="sv-list">
+              {group.items.map((save) => (
+                <SaveRow
+                  key={save.id}
+                  save={save}
+                  mobile={mobile}
+                  disabled={lockRows}
+                  onRestore={() => setPhase({ kind: "confirm", save })}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+        {saves && saves.length > 0 && (
+          <p className="sv-foot">
+            Os automáticos são criados pelo app durante a sessão; os manuais são os do botão Salvar.
+          </p>
+        )}
+      </div>
+
+      {phase.kind === "confirm" && (
+        <ConfirmDialog
+          save={phase.save}
+          onCancel={() => setPhase({ kind: "idle" })}
+          onConfirm={() => void confirmRestore(phase.save)}
+        />
+      )}
+      {phase.kind === "restoring" && <RestoringDialog />}
+    </>
+  );
+
+  if (bare) {
+    return (
+      <div
+        className="sv-frame bare"
+        onKeyDown={(e) => {
+          // Confirmando ou restaurando, Esc não fecha nada.
+          if (busy && e.key === "Escape") e.stopPropagation();
+        }}
+      >
+        {content}
+      </div>
+    );
+  }
   return (
     <div className="sv-overlay">
       <div className="sv-frame" role="dialog" aria-modal="true" aria-labelledby={titleId}>
@@ -373,162 +549,7 @@ export function SavesPopup({
             onClick={onClose}
           />
         </div>
-        <div className="sv-tools">
-          <SegmentedFilter
-            label="Tipo de save"
-            size={mobile ? "md" : "sm"}
-            value={filter}
-            onChange={setFilter}
-            disabled={loading || loadError}
-            options={[
-              {
-                key: "todos",
-                label: "Todos",
-                count: loading || loadError ? undefined : counts.todos,
-              },
-              {
-                key: "manual",
-                label: "Manuais",
-                count: loading || loadError ? undefined : counts.manual,
-              },
-              {
-                key: "auto",
-                label: mobile ? "Auto" : "Automáticos",
-                count: loading || loadError ? undefined : counts.auto,
-              },
-            ]}
-          />
-          <span className="sv-grow" />
-          <Button
-            variant="primary"
-            size={mobile ? "md" : "sm"}
-            icon={saving ? "refresh" : "save"}
-            disabled={saving || loading || phase.kind === "restoring"}
-            onClick={() => void saveNow()}
-          >
-            Salvar agora
-          </Button>
-        </div>
-
-        <div className="sv-body">
-          {phase.kind === "done" && (
-            <div className="sv-notice">
-              <Alert tone="ok">
-                <b className="toast-title">Mesa restaurada</b>
-                <span className="toast-detail">
-                  {phase.save.origin === "before-restore"
-                    ? "Save “Antes de restaurar”"
-                    : NAMES[phase.save.origin]}{" "}
-                  ({dayLabel(new Date(phase.save.at)).toLowerCase()},{" "}
-                  {hhmm(new Date(phase.save.at))}). O estado anterior foi guardado como “Antes de
-                  restaurar”.
-                </span>
-              </Alert>
-            </div>
-          )}
-          {phase.kind === "error" && (
-            <div className="sv-notice">
-              <Alert tone="danger">
-                <b className="toast-title">Não foi possível restaurar</b>
-                <span className="toast-detail">
-                  A mesa continua como estava. Os jogadores podem entrar de novo.
-                  {phase.message ? ` ${phase.message}` : ""}
-                </span>
-              </Alert>
-            </div>
-          )}
-          {saving && (
-            <div className="sv-saving" role="status">
-              <Icon name="refresh" size={14} />
-              Salvando agora…
-            </div>
-          )}
-
-          {loading && (
-            <ul className="sv-list" aria-busy="true" aria-label="Carregando os saves">
-              {[0, 1, 2, 3].map((i) => (
-                <li key={i} className="sv-row skel" aria-hidden="true">
-                  <div className="sv-main">
-                    <span className="sv-bar" style={{ width: i % 2 ? "34%" : "46%" }} />
-                    <span className="sv-bar thin" style={{ width: "58%" }} />
-                  </div>
-                  <span className="sv-bar btn" />
-                </li>
-              ))}
-            </ul>
-          )}
-          {loadError && (
-            <div className="sv-notice">
-              <Alert
-                tone="danger"
-                action={
-                  <Button size="sm" icon="refresh" onClick={load}>
-                    Tentar de novo
-                  </Button>
-                }
-              >
-                <b className="toast-title">Não foi possível carregar os saves.</b>
-                <span className="toast-detail">Verifique a conexão. Nenhum save foi apagado.</span>
-              </Alert>
-            </div>
-          )}
-          {empty && (
-            <div className="sv-empty">
-              <Icon name="save" size={28} />
-              <h3>Nenhum save ainda</h3>
-              <p>
-                Os automáticos aparecem aqui durante a sessão. Para guardar agora, use “Salvar
-                agora”.
-              </p>
-              <Button
-                variant="primary"
-                icon="save"
-                disabled={saving}
-                onClick={() => void saveNow()}
-              >
-                Salvar agora
-              </Button>
-            </div>
-          )}
-          {saves && saves.length > 0 && shown.length === 0 && (
-            <div className="sv-empty">
-              <Icon name="save" size={28} />
-              <h3>Nenhum save desse tipo</h3>
-              <p>Troque o filtro para ver os outros saves.</p>
-            </div>
-          )}
-          {groups.map((group) => (
-            <section key={group.label} aria-label={group.label}>
-              <h3 className="sv-group">{group.label}</h3>
-              <ul className="sv-list">
-                {group.items.map((save) => (
-                  <SaveRow
-                    key={save.id}
-                    save={save}
-                    mobile={mobile}
-                    disabled={lockRows}
-                    onRestore={() => setPhase({ kind: "confirm", save })}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
-          {saves && saves.length > 0 && (
-            <p className="sv-foot">
-              Os automáticos são criados pelo app durante a sessão; os manuais são os do botão
-              Salvar.
-            </p>
-          )}
-        </div>
-
-        {phase.kind === "confirm" && (
-          <ConfirmDialog
-            save={phase.save}
-            onCancel={() => setPhase({ kind: "idle" })}
-            onConfirm={() => void confirmRestore(phase.save)}
-          />
-        )}
-        {phase.kind === "restoring" && <RestoringDialog />}
+        {content}
       </div>
     </div>
   );

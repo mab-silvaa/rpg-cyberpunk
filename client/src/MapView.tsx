@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import type Konva from "konva";
 import {
   Circle,
@@ -58,8 +59,9 @@ import { TokenShape } from "./TokenShape";
 import { VisionRings } from "./VisionRings";
 import { useImageState } from "./useImage";
 import { fitView, zoomAt, zoomBy, type View } from "./view";
-import { Icon, type IconName } from "./icons";
+import { Icon } from "./icons";
 import { Button, IconButton, ToolButton } from "./ui";
+import { RailButton, RailSep } from "./Rail";
 import { Thumb } from "./TokenCard";
 import { ToolPopover, clampSize, useToolSettings, type PopoverTool } from "./ToolPopover";
 
@@ -68,13 +70,6 @@ const RULER_EMIT_INTERVAL_MS = 50;
 const MOBILE_MAX_ZOOM = 4;
 
 type Tool = "mover" | "regua" | "ret-revelar" | "ret-cobrir" | "pincel-revelar" | "pincel-cobrir";
-
-const FOG_TOOLS: { tool: Tool; label: string; icon: IconName }[] = [
-  { tool: "ret-revelar", label: "Revelar com retângulo", icon: "eye" },
-  { tool: "ret-cobrir", label: "Cobrir com retângulo", icon: "fog" },
-  { tool: "pincel-revelar", label: "Revelar com pincel", icon: "brush" },
-  { tool: "pincel-cobrir", label: "Cobrir com pincel", icon: "eyeoff" },
-];
 
 // Constantes do canvas, direto do sistema de design (prancha 03 · Mapa).
 const BG = "#07080d";
@@ -299,6 +294,8 @@ interface Props {
   autoVision?: boolean;
   /** Jogador (ou "Ver como jogador"): círculos de visão que abrem a névoa. */
   vision?: readonly VisionSource[] | null;
+  /** Barra esquerda da mesa (prancha 44): as ferramentas do mapa são desenhadas lá dentro. */
+  toolsHost?: HTMLElement | null;
 }
 
 /** Balão do mapa quando o jogador tenta mover o token com os tokens travados (prancha 37). */
@@ -393,6 +390,7 @@ export function MapView({
   onFogBlur,
   autoVision = false,
   vision = null,
+  toolsHost = null,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -542,7 +540,7 @@ export function MapView({
     if (!popoverOpen) return;
     const onDown = (e: PointerEvent) => {
       const el = e.target instanceof Element ? e.target : null;
-      if (el?.closest(".tool-pop, .map-tools")) return;
+      if (el?.closest(".tool-pop, .rail")) return;
       setPopover(null);
     };
     document.addEventListener("pointerdown", onDown, true);
@@ -572,6 +570,48 @@ export function MapView({
       setPopover(null);
     }
   };
+
+  // Atalhos das ferramentas, como na dica da barra esquerda: V, R, P, E, C e T.
+  const toolKeyRef = useRef<(key: string) => boolean>(() => false);
+  toolKeyRef.current = (key) => {
+    switch (key) {
+      case "v":
+        setTool("mover");
+        break;
+      case "r":
+        setTool("regua");
+        break;
+      case "p":
+        if (!pointerOn) return false;
+        setPingArmed((on) => !on);
+        break;
+      case "e":
+      case "c":
+      case "t":
+        if (!fogOn) return false;
+        setTool(key === "e" ? "pincel-revelar" : key === "c" ? "pincel-cobrir" : "ret-revelar");
+        break;
+      default:
+        return false;
+    }
+    if (key !== "p") setPingArmed(false);
+    setPopover(null);
+    return true;
+  };
+  useEffect(() => {
+    if (viewOnly) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
+      if (e.code === pointers?.settings.pingKey) return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)))
+        return;
+      if (document.querySelector("[aria-modal='true'], .ping-wheel")) return;
+      if (toolKeyRef.current(e.key.toLowerCase())) e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [viewOnly, pointers?.settings.pingKey]);
 
   // Pincel: [ e ] mudam o tamanho; Shift + rolar também.
   const brushActive = fogTool?.kind === "brush";
@@ -836,7 +876,7 @@ export function MapView({
     if (e.pointerType === "touch") return;
     const at = local(e.clientX, e.clientY);
     lastMouse.current = at;
-    const overUi = e.target instanceof Element && e.target.closest(".tool-pop, .map-tools");
+    const overUi = e.target instanceof Element && e.target.closest(".tool-pop, .rail");
     if (fogTool?.kind === "brush" && !overUi) setBrushCursor(at);
     if (wheelRef.current && !wheelRef.current.touch) return moveWheel(at.x, at.y);
     if (!showCursor) return;
@@ -1301,47 +1341,67 @@ export function MapView({
           keyboard={wheel.keyboard === true}
         />
       )}
-      {!viewOnly && (
-        <div className="float map-tools" role="toolbar" aria-label="Ferramentas do mapa">
-          <div className="float-in">
-            <ToolButton
+      {!viewOnly &&
+        toolsHost &&
+        createPortal(
+          <>
+            <RailButton
               icon="move"
               label="Mover"
+              shortcut="V"
               pressed={tool === "mover" && !pingArmed}
-              onClick={(e) => clickTool("mover", e.currentTarget)}
+              onClick={(el) => clickTool("mover", el)}
             />
-            <ToolButton
+            <RailButton
               icon="ruler"
-              label="Régua (clique de novo para as configurações)"
+              label="Régua"
+              shortcut="R"
               pressed={tool === "regua"}
-              onClick={(e) => clickTool("regua", e.currentTarget)}
+              onClick={(el) => clickTool("regua", el)}
             />
             {pointerOn && (
-              <ToolButton
-                icon="pin"
-                label="Ping (Alt + clique no mapa, ou segure a tecla de ping)"
+              <RailButton
+                icon="ring"
+                label="Ping"
+                shortcut="P"
                 pressed={pingArmed}
-                onClick={(e) => clickPing(e.currentTarget)}
+                onClick={(el) => clickPing(el)}
               />
             )}
             {fogOn && (
               <>
-                <hr />
-                {FOG_TOOLS.map(({ tool: t, label, icon }) => (
-                  <ToolButton
-                    key={t}
-                    gm
-                    icon={icon}
-                    label={label}
-                    pressed={tool === t}
-                    onClick={(e) => clickTool(t, e.currentTarget)}
-                  />
-                ))}
+                <RailSep />
+                <RailButton
+                  gm
+                  icon="eye"
+                  label="Revelar"
+                  shortcut="E"
+                  pressed={tool === "pincel-revelar"}
+                  onClick={(el) => clickTool("pincel-revelar", el)}
+                />
+                <RailButton
+                  gm
+                  icon="fog"
+                  label="Cobrir"
+                  shortcut="C"
+                  pressed={tool === "pincel-cobrir"}
+                  onClick={(el) => clickTool("pincel-cobrir", el)}
+                />
+                <RailButton
+                  gm
+                  icon="rect"
+                  label="Retângulo"
+                  shortcut="T"
+                  pressed={tool === "ret-revelar" || tool === "ret-cobrir"}
+                  onClick={(el) =>
+                    clickTool(tool === "ret-cobrir" ? "ret-cobrir" : "ret-revelar", el)
+                  }
+                />
               </>
             )}
-          </div>
-        </div>
-      )}
+          </>,
+          toolsHost,
+        )}
       {!viewOnly && popover && scene && (
         <ToolPopover
           tool={popover.tool}

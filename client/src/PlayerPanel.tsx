@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import type {
   CharacterData,
   CharacterReply,
@@ -17,7 +18,7 @@ import { InitiativeList } from "./InitiativePanel";
 import { PlayersPanel } from "./PlayersPanel";
 import { PlayerNotesPanel } from "./playerNotes";
 import { CombatBlock, HistoryPanel, SheetOverlay, SheetSummary, StateBox } from "./Summary";
-import { Button, ErrorText, Tabs, type TabItem } from "./ui";
+import { Button, ErrorText, type TabItem } from "./ui";
 
 export type PlayerTab = "mapa" | "dados" | "ficha" | "notas" | "mesa" | "historico";
 
@@ -30,11 +31,11 @@ export const PLAYER_TABS: TabItem<PlayerTab>[] = [
   { key: "mesa", label: "Mesa", icon: "users" },
 ];
 
-/** PC: abas com rótulo ao lado do mapa (prancha 11). */
-export const PLAYER_TABS_PC: TabItem<PlayerTab>[] = [
+/** PC: menus da barra esquerda, na ordem das teclas 1 a 3 (prancha 44). */
+export const PLAYER_MENUS: TabItem<PlayerTab>[] = [
   { key: "ficha", label: "Ficha", icon: "sheet" },
   { key: "notas", label: "Notas", icon: "note" },
-  { key: "historico", label: "Histórico", icon: "clock" },
+  { key: "historico", label: "Histórico", icon: "history" },
 ];
 
 interface Props {
@@ -51,6 +52,8 @@ interface Props {
   onSaveCharacter: (id: number, patch: Partial<CharacterData>) => Promise<CharacterReply>;
   onRoll: (request: RollRequest) => Promise<RollReply>;
   onCharacterCreated: (character: CharacterView) => void;
+  /** O jogador vai criar a própria ficha (o aviso de "o mestre ligou você" não vale para ela). */
+  onCreatingSheet?: () => void;
   onCharacterRemoved: (id: number) => void;
   /** "Ver tudo" no bloco de combate da ficha: abre a aba Histórico. */
   onSeeHistory?: () => void;
@@ -61,10 +64,13 @@ function MySheet({ props }: { props: Props }) {
   const { user, characters, mobile } = props;
   const mine = characters.find((c) => c.ownerId === user.id) ?? characters[0];
   const [open, setOpen] = useState(false);
+  // Sem ficha (o mestre desvinculou) a folha fecha, e não reabre sozinha quando ligarem outra.
+  if (!mine && open) setOpen(false);
   const [error, setError] = useState<string>();
 
   async function create() {
     setError(undefined);
+    props.onCreatingSheet?.();
     try {
       props.onCharacterCreated(await api.createCharacter({}));
     } catch (e) {
@@ -78,10 +84,10 @@ function MySheet({ props }: { props: Props }) {
         <StateBox
           icon="sheet"
           title="Você ainda não tem ficha"
-          text="O mestre ou você pode criar uma para começar."
+          text="O mestre escolhe qual ficha é sua. Quando ele vincular, ela abre aqui."
           action={
-            <Button variant="primary" icon="plus" onClick={() => void create()}>
-              Criar ficha
+            <Button icon="plus" onClick={() => void create()}>
+              Criar minha própria ficha
             </Button>
           }
         />
@@ -97,24 +103,27 @@ function MySheet({ props }: { props: Props }) {
         onRoll={props.onRoll}
         onOpen={() => setOpen(true)}
       />
-      {open && (
-        <SheetOverlay
-          character={mine}
-          onSave={props.onSaveCharacter}
-          onRoll={props.onRoll}
-          onClose={() => setOpen(false)}
-          onPopout={
-            mobile
-              ? undefined
-              : () => {
-                  // Na janela nova a ficha segue em tempo real; aqui a folha fecha para não duplicar.
-                  const opened = openSheetWindow(mine.id);
-                  if (opened) setOpen(false);
-                  return opened;
-                }
-          }
-        />
-      )}
+      {open &&
+        // A folha abre sobre a mesa toda, e não presa ao popup que a chamou.
+        createPortal(
+          <SheetOverlay
+            character={mine}
+            onSave={props.onSaveCharacter}
+            onRoll={props.onRoll}
+            onClose={() => setOpen(false)}
+            onPopout={
+              mobile
+                ? undefined
+                : () => {
+                    // Na janela nova a ficha segue em tempo real; aqui a folha fecha para não duplicar.
+                    const opened = openSheetWindow(mine.id);
+                    if (opened) setOpen(false);
+                    return opened;
+                  }
+            }
+          />,
+          document.body,
+        )}
     </>
   );
 }
@@ -162,25 +171,4 @@ export function PlayerContent(props: Props) {
       return <PlayersPanel self={user} players={props.players} />;
   }
   void mobile;
-}
-
-export function PlayerTabs({
-  active,
-  onChange,
-  tabs = PLAYER_TABS,
-  counts,
-}: {
-  active: PlayerTab;
-  onChange: (tab: PlayerTab) => void;
-  tabs?: TabItem<PlayerTab>[];
-  counts?: Partial<Record<PlayerTab, number>>;
-}) {
-  return (
-    <Tabs
-      tabs={tabs.map((t) => ({ ...t, count: counts?.[t.key] }))}
-      active={active}
-      onChange={onChange}
-      label="Mesa"
-    />
-  );
 }

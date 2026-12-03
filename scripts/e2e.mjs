@@ -103,6 +103,27 @@ async function login(page, name, gmPassword) {
   await page.getByRole("status").filter({ hasText: "conectado" }).waitFor();
 }
 
+/** Abre um menu da barra esquerda (popup) e devolve o popup. Se já estiver aberto, só o devolve. */
+async function openMenu(page, name) {
+  const popup = page.getByRole("dialog", { name, exact: true });
+  if ((await popup.count()) === 0) {
+    await page
+      .locator(".rail")
+      .getByRole("button", { name: new RegExp(`^${name}`) })
+      .click();
+  }
+  await popup.waitFor();
+  // Aberto atrás de outro? Um clique no título traz para a frente.
+  await popup.locator(".popup-name").click();
+  return popup;
+}
+
+/** Fecha todos os popups da mesa (eles cobrem parte do mapa). */
+async function closeMenus(page) {
+  const close = page.locator(".popup").getByRole("button", { name: "Fechar", exact: true });
+  while ((await close.count()) > 0) await close.first().click();
+}
+
 async function api(page, method, url, data) {
   const res = await page.request.fetch(`${BASE}${url}`, { method, data });
   check(res.ok(), `${method} ${url} respondeu ${res.status()}: ${await res.text()}`);
@@ -126,11 +147,11 @@ try {
   const users = await api(gm, "GET", "/api/users");
   const ana = users.find((u) => u.name === "Ana");
   check(ana, "jogador Ana aparece na lista");
-  await gm.getByRole("tab", { name: "Mesa" }).click();
+  await openMenu(gm, "Mesa");
   await gm.locator("ul.players li.online", { hasText: "Ana" }).first().waitFor();
 
   log("Mestre sem backup vê o aviso de backup");
-  await gm.getByRole("tab", { name: "Cena" }).click();
+  await openMenu(gm, "Cena");
   await gm.getByText("ainda não fez nenhum backup").waitFor();
 
   log("Mestre cria cena com mapa enviado e a ativa");
@@ -240,6 +261,7 @@ try {
   await player.locator(".ping .ptag").filter({ hasText: "Atenção" }).waitFor();
   if (shots) await gm.screenshot({ path: path.join(shots, "e2e-ping-mestre.png") });
   // Alt + clique no mapa abre a roda sem o botão; ir para a direita escolhe "Ir para cá".
+  await closeMenus(gm);
   const gmBox = await gm.locator(".map").boundingBox();
   const gx = gmBox.x + gmBox.width / 2;
   const gy = gmBox.y + gmBox.height / 2;
@@ -253,14 +275,14 @@ try {
   await player.locator(".ping .ptag").filter({ hasText: "Ir para cá" }).waitFor();
 
   log("Jogador rola 2d6+3 pela tela e o mestre vê o resultado");
-  await gm.getByRole("tab", { name: "Histórico" }).click();
+  await openMenu(gm, "Histórico");
   await player.getByLabel("Expressão de dados").fill("2d6+3");
   await player.getByRole("button", { name: "Rolar", exact: true }).click();
   // O cartão novo anima o dado no painel do mestre antes de mostrar o resultado.
   await gm.locator(".roll .roll-die").first().waitFor();
   if (shots) await gm.screenshot({ path: path.join(shots, "e2e-dado-girando.png") });
   await gm.getByLabel("Histórico da mesa").getByText("Ana").first().waitFor();
-  await player.getByRole("tab", { name: "Histórico" }).click();
+  await openMenu(player, "Histórico");
   await player.getByLabel("Histórico da mesa").getByText("Ana").first().waitFor();
 
   log("Rolagem secreta do mestre não aparece para o jogador");
@@ -271,13 +293,13 @@ try {
   check((await player.locator(".roll.secret").count()) === 0, "jogador não viu rolagem secreta");
 
   log("Jogador cria a ficha, edita o nome e o mestre vê a ficha");
-  await player.getByRole("tab", { name: "Ficha" }).click();
-  await player.getByRole("button", { name: "Criar ficha" }).click();
+  await openMenu(player, "Ficha");
+  await player.getByRole("button", { name: "Criar minha própria ficha" }).click();
   await player.getByRole("button", { name: "Abrir ficha" }).click();
   await player.getByRole("textbox", { name: "Nome", exact: true }).fill("Zeta");
   await player.getByText(/salvo/i).first().waitFor();
-  await gm.getByRole("tab", { name: "Fichas" }).click();
-  await gm.getByRole("button", { name: "Zeta", exact: true }).waitFor();
+  await openMenu(gm, "Fichas");
+  await gm.locator(".lk-name", { hasText: "Zeta" }).waitFor();
 
   log("Ficha: arma com skill escolhida na lista, ROF e notas ficam salvos");
   // O catálogo nasce vazio: o mestre acrescenta as skills do jogo e o jogador escolhe uma.
@@ -312,7 +334,7 @@ try {
   check(weapon && weapon.rof === 2 && weapon.skill !== "", "arma salva com skill, ROF e notas");
 
   log("Mestre cria uma skill no catálogo pela tela");
-  await gm.getByRole("tab", { name: "Skills" }).click();
+  await openMenu(gm, "Skills");
   await gm.getByRole("button", { name: "Nova skill" }).click();
   await gm.getByLabel("Nome da skill").fill("Hackear drones");
   await gm.getByLabel("O que a skill faz").fill("Invadir drones de segurança.");
@@ -324,13 +346,52 @@ try {
   await player.getByText("Invadir drones de segurança.").first().waitFor();
 
   log("Filtros em grupo: o mestre troca o filtro das fichas");
-  await gm.getByRole("tab", { name: "Fichas" }).click();
-  await gm.getByRole("button", { name: "NPCs", exact: true }).click();
+  await openMenu(gm, "Fichas");
+  await gm
+    .locator(".lk")
+    .getByRole("button", { name: /^Sem dono/ })
+    .click();
   check(
-    (await gm.getByRole("button", { name: "NPCs", exact: true }).getAttribute("aria-pressed")) ===
-      "true",
-    "filtro NPCs ativo",
+    (await gm
+      .locator(".lk")
+      .getByRole("button", { name: /^Sem dono/ })
+      .getAttribute("aria-pressed")) === "true",
+    "filtro Sem dono ativo",
   );
+  await gm
+    .locator(".lk")
+    .getByRole("button", { name: /^Todas/ })
+    .click();
+
+  log("Vínculo: o mestre solta a ficha, liga de novo, e o jogador recebe os avisos");
+  const sheetsNow = async () => {
+    const fresh = await socketFor(gmCtx);
+    fresh.socket.close();
+    return fresh.snapshot.characters;
+  };
+  const sheet = (await sheetsNow()).find((c) => c.data.handle === "Zeta");
+  await gm.locator(".lk-pick", { hasText: "Zeta" }).click();
+  await gm
+    .getByRole("button", { name: /^Desvincular/ })
+    .first()
+    .click();
+  await gm.getByRole("alertdialog").getByRole("button", { name: "Desvincular" }).click();
+  await gm.getByText(/deixou de controlar Zeta/).waitFor();
+  await player.getByText(/Você não controla mais a ficha Zeta/).waitFor();
+  await player.getByText("Você ainda não tem ficha").waitFor();
+  await gm.locator(".lk-pick", { hasText: "Zeta" }).click();
+  await gm
+    .locator(".lk")
+    .getByRole("button", { name: /^Vincular Zeta/ })
+    .click();
+  await gm.getByText(/agora controla Zeta/).waitFor();
+  await player.getByText(/O mestre ligou você à ficha Zeta/).waitFor();
+  await player.locator(".popup").getByRole("button", { name: "Abrir ficha" }).click();
+  check(
+    (await sheetsNow()).find((c) => c.id === sheet.id).ownerId !== null,
+    "ficha voltou a ter dono",
+  );
+  await closeMenus(gm);
 
   log("Mestre marca o NPC como derrotado e o jogador recebe o token apagado");
   await api(gm, "PATCH", `/api/tokens/${boss.id}`, { defeated: true });
@@ -358,9 +419,9 @@ try {
   );
   // A ficha das etapas anteriores ainda está aberta sobre a mesa.
   await player.locator(".sheet-frame").getByRole("button", { name: "Fechar ficha" }).click();
-  await player.getByRole("tab", { name: "Notas" }).click();
+  await openMenu(player, "Notas");
   await player.locator(".btn", { hasText: "Nova nota" }).first().click();
-  const noteDialog = player.getByRole("dialog");
+  const noteDialog = player.locator(".note-modal");
   await noteDialog.waitFor();
   await player.keyboard.type("Plano secreto");
   await player.locator("textarea.note-area").click();
@@ -381,10 +442,36 @@ try {
   check(privateNotes.length === 0, "mestre não recebe nota privada");
   await noteDialog.getByRole("button", { name: "Privada" }).click();
   await noteDialog.getByRole("menuitemradio", { name: /Compartilhada com o mestre/ }).click();
-  await gm.getByRole("tab", { name: "Notas" }).click();
+  await openMenu(gm, "Notas");
   await gm.getByRole("button", { name: "Plano secreto", exact: true }).waitFor();
   await player.keyboard.press("Escape");
   await noteDialog.waitFor({ state: "detached" });
+
+  log("Barra esquerda: a tecla 2 abre o popup, que arrasta, minimiza e sai para uma janela solta");
+  await closeMenus(gm);
+  await gm.keyboard.press("2");
+  const tokensPopup = gm.getByRole("dialog", { name: "Tokens", exact: true });
+  await tokensPopup.waitFor();
+  const start = await tokensPopup.boundingBox();
+  const bar = await tokensPopup.locator(".popup-title").boundingBox();
+  await gm.mouse.move(bar.x + 140, bar.y + 20);
+  await gm.mouse.down();
+  await gm.mouse.move(bar.x + 40, bar.y + 140, { steps: 5 });
+  await gm.mouse.up();
+  const moved2 = await tokensPopup.boundingBox();
+  check(moved2.x < start.x - 50 && moved2.y > start.y + 80, "o popup foi arrastado");
+  await tokensPopup.getByRole("button", { name: "Minimizar" }).click();
+  check((await tokensPopup.boundingBox()).height < 60, "minimizado fica só com a barra de título");
+  await tokensPopup.getByRole("button", { name: "Restaurar" }).click();
+  const [soltaWin] = await Promise.all([
+    gmCtx.waitForEvent("page"),
+    tokensPopup.getByRole("button", { name: "Abrir em janela solta" }).click(),
+  ]);
+  await soltaWin.getByRole("heading", { name: "Tokens" }).waitFor();
+  await tokensPopup.waitFor({ state: "detached" });
+  await soltaWin.close();
+  await tokensPopup.waitFor();
+  await closeMenus(gm);
 
   log("Celular: tela estreita fica em modo só-ver (sem Régua)");
   const phoneCtx = await browser.newContext({ viewport: { width: 390, height: 800 } });
