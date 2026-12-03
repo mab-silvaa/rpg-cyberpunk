@@ -73,13 +73,13 @@ export function parseSkillInput(body: unknown, creating: boolean): SkillParse {
   if (raw.name !== undefined || creating) {
     const name = typeof raw.name === "string" ? stripControl(raw.name, false).trim() : "";
     if (name.length < 1 || name.length > SKILL_NAME_MAX_LENGTH) {
-      return { ok: false, error: `Dê um nome à skill (até ${SKILL_NAME_MAX_LENGTH} caracteres)` };
+      return { ok: false, error: `Dê um nome à perícia (até ${SKILL_NAME_MAX_LENGTH} caracteres)` };
     }
     value.name = name;
   }
   if (raw.stat !== undefined || creating) {
     if (!(STAT_KEYS as readonly unknown[]).includes(raw.stat)) {
-      return { ok: false, error: "Escolha o STAT da skill" };
+      return { ok: false, error: "Escolha o STAT da perícia" };
     }
     value.stat = raw.stat as StatKey;
   }

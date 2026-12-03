@@ -80,7 +80,7 @@ export function SkillsPanel() {
         draft.id === null ? await api.createSkill(body) : await api.updateSkill(draft.id, body);
       refresh();
       setDraft(draftOf(saved));
-      setNotice("Skill salva");
+      setNotice("Perícia salva");
     } catch (e) {
       fail(e);
     } finally {
@@ -92,7 +92,7 @@ export function SkillsPanel() {
     const ok = await confirm({
       title: `Remover "${skill.name}" do catálogo?`,
       message:
-        "Quem já tem essa skill continua com ela na ficha, apagada e com o selo Removida. Dá para restaurar na aba Removidas.",
+        "Quem já tem essa perícia continua com ela na ficha, apagada e com o selo Removida. Dá para restaurar na aba Removidas.",
       confirmLabel: "Remover",
       danger: true,
     });
@@ -120,7 +120,7 @@ export function SkillsPanel() {
   async function purge(skill: SkillCatalogEntry) {
     const ok = await confirm({
       title: `Excluir "${skill.name}" de vez?`,
-      message: "Nenhuma ficha usa essa skill. Ela sai do catálogo para sempre.",
+      message: "Nenhuma ficha usa essa perícia. Ela sai do catálogo para sempre.",
       confirmLabel: "Excluir de vez",
       danger: true,
     });
@@ -159,7 +159,8 @@ export function SkillsPanel() {
     if (mode === "replace") {
       const ok = await confirm({
         title: "Substituir o catálogo inteiro?",
-        message: "Todas as skills do catálogo são trocadas pelas do arquivo. As fichas não mudam.",
+        message:
+          "Todas as perícias do catálogo são trocadas pelas do arquivo. As fichas não mudam.",
         confirmLabel: "Substituir",
         danger: true,
       });
@@ -191,7 +192,7 @@ export function SkillsPanel() {
     try {
       const result = await api.importDefaultSkills();
       refresh();
-      setNotice(`${result.added} skill(s) do jogo acrescentadas (só nome e STAT)`);
+      setNotice(`${result.added} perícia(s) do jogo acrescentadas (só nome e STAT)`);
     } catch (e) {
       fail(e);
     }
@@ -215,13 +216,13 @@ export function SkillsPanel() {
   };
 
   return (
-    <Panel title="Catálogo de skills" gm count={active.length}>
+    <Panel title="Catálogo de perícias" gm count={active.length}>
       <p className="details">
-        As skills que os jogadores podem escolher na ficha. Eles veem a descrição ao escolher.
+        As perícias que os jogadores podem escolher na ficha. Eles veem a descrição ao escolher.
       </p>
       <div className="actions">
         <Button icon="plus" onClick={() => setDraft(emptyDraft())}>
-          Nova skill
+          Nova perícia
         </Button>
         <MoreMenu
           label="Mais ações do catálogo"
@@ -239,7 +240,7 @@ export function SkillsPanel() {
             },
             { label: "Exportar em JSON", icon: "copy", onSelect: exportFile },
             {
-              label: "Acrescentar as skills do jogo",
+              label: "Acrescentar as perícias do jogo",
               icon: "plus",
               onSelect: () => void loadDefaults(),
             },
@@ -250,7 +251,7 @@ export function SkillsPanel() {
           type="file"
           accept="application/json,.json"
           hidden
-          aria-label="Arquivo de skills"
+          aria-label="Arquivo de perícias"
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
@@ -259,19 +260,19 @@ export function SkillsPanel() {
         />
       </div>
       {needle && shownSkills.length === 0 && (
-        <p className="details">Nenhuma skill com esse nome.</p>
+        <p className="details">Nenhuma perícia com esse nome.</p>
       )}
       {skills.length === 0 && !draft && (
         <p className="details">
-          O catálogo está vazio. Crie skills, importe um arquivo ou acrescente as skills do jogo (só
-          nomes e STATs, sem descrição).
+          O catálogo está vazio. Crie perícias, importe um arquivo ou acrescente as perícias do jogo
+          (só nomes e STATs, sem descrição).
         </p>
       )}
       {removed.length > 0 && (
         <div className="filter-row">
           <span className="grow" />
           <SegmentedFilter
-            label="Skills do catálogo"
+            label="Perícias do catálogo"
             options={[
               { key: "catalogo", label: "Catálogo" },
               { key: "removidas", label: `Removidas (${removed.length})` },
@@ -370,8 +371,8 @@ export function SkillsPanel() {
                   <span
                     className="lock-btn"
                     role="img"
-                    aria-label="Skill do livro, não pode ser excluída"
-                    title="Skill do livro: não pode ser editada nem excluída. Duplique para fazer a sua."
+                    aria-label="Perícia do livro, não pode ser excluída"
+                    title="Perícia do livro: não pode ser editada nem excluída. Duplique para fazer a sua."
                   >
                     <Icon name="lock" size={18} />
                   </span>
@@ -398,15 +399,15 @@ export function SkillsPanel() {
       </ul>
       {view === "removidas" && (
         <p className="details">
-          Restaurar traz a skill de volta para todas as fichas que a tinham. Sem ninguém usando, ela
-          pode ser excluída de vez.
+          Restaurar traz a perícia de volta para todas as fichas que a tinham. Sem ninguém usando,
+          ela pode ser excluída de vez.
         </p>
       )}
       {draft && (
         <div className="form sub-form">
-          {bookLocked && <Alert tone="warn">Skills do livro não podem ser editadas.</Alert>}
+          {bookLocked && <Alert tone="warn">Perícias do livro não podem ser editadas.</Alert>}
           <TextField
-            label="Nome da skill"
+            label="Nome da perícia"
             disabled={bookLocked}
             value={draft.name}
             maxLength={SKILL_NAME_MAX_LENGTH}
@@ -431,7 +432,7 @@ export function SkillsPanel() {
             onChange={(e) => setDraft({ ...draft, category: e.target.value })}
           />
           <TextArea
-            label="O que a skill faz"
+            label="O que a perícia faz"
             disabled={bookLocked}
             rows={5}
             value={draft.description}
@@ -446,7 +447,7 @@ export function SkillsPanel() {
               </Button>
             ) : (
               <Button disabled={busy || !draft.name.trim()} onClick={() => void save()}>
-                {draft.id === null ? "Criar skill" : "Salvar"}
+                {draft.id === null ? "Criar perícia" : "Salvar"}
               </Button>
             )}
             <Button onClick={() => setDraft(null)}>Fechar</Button>

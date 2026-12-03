@@ -101,7 +101,13 @@ const POPUP_METAS: Record<string, PopupMeta> = {
     size: { w: 1000, h: 620 },
     popout: true,
   },
-  skills: { key: "skills", title: "Skills", icon: "chip", size: { w: 440, h: 560 }, popout: true },
+  skills: {
+    key: "skills",
+    title: "Perícias",
+    icon: "chip",
+    size: { w: 440, h: 560 },
+    popout: true,
+  },
   historico: {
     key: "historico",
     title: "Histórico",

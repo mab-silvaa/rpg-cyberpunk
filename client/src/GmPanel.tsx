@@ -81,7 +81,7 @@ export const GM_TABS: TabItem<GmTab>[] = [
   { key: "notas", label: "Notas", icon: "note" },
   { key: "mesa", label: "Mesa", icon: "monitor" },
   { key: "fichas", label: "Fichas", icon: "sheet" },
-  { key: "skills", label: "Skills", icon: "chip" },
+  { key: "skills", label: "Perícias", icon: "chip" },
   { key: "historico", label: "Histórico", icon: "history" },
 ];
 

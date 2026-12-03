@@ -57,7 +57,7 @@ const patch = (client: Client, id: number, data: object) =>
     client.emit("character:patch", id, data as never, resolve),
   );
 
-describe("catálogo de skills", () => {
+describe("catálogo de perícias", () => {
   it("nasce vazio", async () => {
     expect((await skill<SkillCatalogEntry[]>("GET", "")).body).toEqual([]);
   });
@@ -144,7 +144,7 @@ describe("catálogo de skills", () => {
     expect((await skill("POST", "/import", { skills: "x" })).status).toBe(400);
   });
 
-  it("acrescenta as skills do jogo só com nome e STAT, sem repetir", async () => {
+  it("acrescenta as perícias do jogo só com nome e STAT, sem repetir", async () => {
     await skill("POST", "", { name: "handgun", stat: "REF", description: "minha" });
     const result = await skill<SkillImportResult>("POST", "/import-defaults");
     expect(result.body.added).toBe(DEFAULT_SKILLS.length - 1);
@@ -155,7 +155,7 @@ describe("catálogo de skills", () => {
   });
 });
 
-describe("skills na ficha", () => {
+describe("perícias na ficha", () => {
   async function setup() {
     await skill("POST", "", { name: "Furtividade", stat: "DEX", description: "Passar escondido." });
     const sheet = (
@@ -174,7 +174,7 @@ describe("skills na ficha", () => {
     ]);
   });
 
-  it("o jogador não cria skill fora do catálogo", async () => {
+  it("o jogador não cria perícia fora do catálogo", async () => {
     const { sheet, player } = await setup();
     const reply = await patch(player, sheet.id, {
       skills: [
@@ -188,7 +188,7 @@ describe("skills na ficha", () => {
     ]);
   });
 
-  it("skill personalizada que a ficha já tinha é mantida, sem perder dados", async () => {
+  it("perícia personalizada que a ficha já tinha é mantida, sem perder dados", async () => {
     const { sheet, player, master } = await setup();
     await patch(master, sheet.id, {
       skills: [{ name: "Gíria de rua", stat: "COOL", level: 2 }],
@@ -228,7 +228,7 @@ describe("skills na ficha", () => {
     expect((await skill("POST", `/${listed.id}/restore`)).body).toMatchObject({ removed: false });
   });
 
-  it("skill do livro não é editada nem excluída; duplicar cria uma cópia editável", async () => {
+  it("perícia do livro não é editada nem excluída; duplicar cria uma cópia editável", async () => {
     await skill("POST", "/import-defaults");
     const book = (await skill<SkillCatalogEntry[]>("GET", "")).body.find((s) => s.book)!;
     expect(book).toBeDefined();
@@ -239,7 +239,7 @@ describe("skills na ficha", () => {
     expect(copy.body).toMatchObject({ name: `${book.name} (cópia)`, book: false, stat: book.stat });
   });
 
-  it("o mestre cria skills livres na ficha", async () => {
+  it("o mestre cria perícias livres na ficha", async () => {
     const { sheet, master } = await setup();
     const reply = await patch(master, sheet.id, {
       skills: [{ name: "Qualquer coisa", stat: "TECH", level: 1 }],
@@ -249,7 +249,7 @@ describe("skills na ficha", () => {
     ]);
   });
 
-  it("o jogador que só mexe em outros campos não perde skills personalizadas", async () => {
+  it("o jogador que só mexe em outros campos não perde perícias personalizadas", async () => {
     const { sheet, player, master } = await setup();
     await patch(master, sheet.id, { skills: [{ name: "Gíria", stat: "COOL", level: 2 }] });
     const reply = await patch(player, sheet.id, { handle: "Zeta" });

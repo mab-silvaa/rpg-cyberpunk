@@ -21,7 +21,7 @@ O visual segue o sistema de design Salandra · Neon Grid. Veja [docs/design-syst
 
 - Fase 5: dados no servidor (`crypto.randomInt`) com histórico guardado. Escreva rolagens como `2d6+3` ou `1d10!+8` (o `!` pede o teste do RED: 10 natural soma outro d10, 1 natural subtrai outro d10); dano em d6 marca crítico com dois ou mais 6. O mestre pode rolar em segredo
 
-- Fase 6: ficha do Cyberpunk RED (STATs, skills, vitais, armadura, armas, cyberware, equipamento, lifepath) com autosave. HP máximo, Humanity máxima e Death Save são calculados; clicar numa skill ou arma rola o teste. Token ligado a uma ficha mostra a barra de HP (jogadores só veem o HP de fichas de personagem, nunca o de NPC)
+- Fase 6: ficha do Cyberpunk RED (STATs, perícias, vitais, armadura, armas, cyberware, equipamento, lifepath) com autosave. HP máximo, Humanity máxima e Death Save são calculados; clicar numa perícia ou arma rola o teste. Token ligado a uma ficha mostra a barra de HP (jogadores só veem o HP de fichas de personagem, nunca o de NPC)
 
 - Fase 7: painel do mestre com notas privadas em Markdown (autosave), NPCs (fichas sem jogador, com atalho para colocar no mapa e duplicar) e iniciativa (tokens da cena, rolagem 1d10 + REF para NPCs, ordem, turno e vez; os jogadores veem só a ordem)
 
