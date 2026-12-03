@@ -89,10 +89,10 @@ export function SkillPicker({
   }, [open, narrow]);
 
   if (skills.length === 0 && !failed) {
-    return <p className="details">O mestre ainda não cadastrou skills para escolher.</p>;
+    return <p className="details">O mestre ainda não cadastrou perícias para escolher.</p>;
   }
   if (available.every((s) => s.removed) && !failed) {
-    return <p className="details">Você já tem todas as skills do catálogo.</p>;
+    return <p className="details">Você já tem todas as perícias do catálogo.</p>;
   }
 
   const pick = (skill: SkillCatalogEntry) => {
@@ -129,18 +129,18 @@ export function SkillPicker({
       className={`skill-list${narrow ? " sheet" : ""}`}
       role="listbox"
       id={listId}
-      aria-label="Skills do catálogo"
+      aria-label="Perícias do catálogo"
     >
       {matches.length === 0 && (
         <li className="skill-empty">
           {narrow ? (
             <span>
-              <b>Nenhuma skill encontrada.</b>
+              <b>Nenhuma perícia encontrada.</b>
               <br />
-              Peça ao mestre para criar essa skill no catálogo.
+              Peça ao mestre para criar essa perícia no catálogo.
             </span>
           ) : (
-            "Nenhuma skill com esse nome."
+            "Nenhuma perícia com esse nome."
           )}
         </li>
       )}
@@ -180,7 +180,7 @@ export function SkillPicker({
         aria-autocomplete="list"
         aria-activedescendant={highlighted ? `${listId}-${highlighted.id}` : undefined}
         value={query}
-        placeholder={narrow ? "Buscar skill" : "Escreva para procurar…"}
+        placeholder={narrow ? "Buscar perícia" : "Escreva para procurar…"}
         autoFocus={narrow && open}
         onFocus={() => !narrow && setOpen(true)}
         onChange={(e) => {
@@ -199,7 +199,7 @@ export function SkillPicker({
     return (
       <div className="skill-picker">
         <Button size="sm" icon="plus" onClick={() => setOpen(true)}>
-          Adicionar skill
+          Adicionar perícia
         </Button>
         {open && (
           <div
@@ -215,7 +215,7 @@ export function SkillPicker({
             >
               <div className="skill-sheet-head">
                 <span className="t-label" id={labelId}>
-                  Escolher skill
+                  Escolher perícia
                 </span>
                 <IconButton
                   icon="x"
@@ -227,7 +227,7 @@ export function SkillPicker({
               {failed ? (
                 <div className="skill-sheet-error">
                   <Alert tone="danger">
-                    Não foi possível carregar as skills. Verifique a conexão.
+                    Não foi possível carregar as perícias. Verifique a conexão.
                   </Alert>
                   <Button icon="refresh" onClick={refresh}>
                     Tentar de novo
@@ -270,7 +270,7 @@ export function SkillPicker({
     <div className="skill-picker" ref={wrap}>
       <div className={`field ${error ? "error" : ""}`}>
         <span className="t-label" id={labelId}>
-          Escolher uma skill do catálogo
+          Escolher uma perícia do catálogo
         </span>
         {search}
         {error && (
@@ -291,13 +291,13 @@ export function SkillPicker({
         size="sm"
         icon="plus"
         onClick={() => {
-          if (!chosen) return setError("Escolha uma skill da lista.");
+          if (!chosen) return setError("Escolha uma perícia da lista.");
           onAdd(chosen);
           setChosen(null);
           setQuery("");
         }}
       >
-        Adicionar skill
+        Adicionar perícia
       </Button>
     </div>
   );

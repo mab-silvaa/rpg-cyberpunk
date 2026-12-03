@@ -155,17 +155,17 @@ export class SkillCatalog {
       : raw && typeof raw === "object" && Array.isArray((raw as { skills?: unknown }).skills)
         ? (raw as { skills: unknown[] }).skills
         : null;
-    if (!items) return { error: "O arquivo não tem uma lista de skills" };
+    if (!items) return { error: "O arquivo não tem uma lista de perícias" };
     const parsed: SkillCatalogInput[] = [];
     for (const [i, item] of items.entries()) {
       const result = parseSkillInput(item, true);
-      if (!result.ok) return { error: `Skill ${i + 1}: ${result.error}` };
+      if (!result.ok) return { error: `Perícia ${i + 1}: ${result.error}` };
       parsed.push(result.value);
     }
     let added = 0;
     let updated = 0;
     let skipped = 0;
-    const limitMessage = `O catálogo aceita até ${SKILL_CATALOG_MAX} skills`;
+    const limitMessage = `O catálogo aceita até ${SKILL_CATALOG_MAX} perícias`;
     const run = this.db.transaction(() => {
       if (mode === "replace") this.db.prepare("DELETE FROM skill_catalog").run();
       const seen = new Set<string>();
@@ -205,7 +205,7 @@ export class SkillCatalog {
     const missing = DEFAULT_SKILLS.filter((s) => !this.byName(s.name));
     const skills = missing.map((s) => ({ name: s.name, stat: s.stat }));
     if (this.count() + skills.length > SKILL_CATALOG_MAX) {
-      return { error: `O catálogo aceita até ${SKILL_CATALOG_MAX} skills` };
+      return { error: `O catálogo aceita até ${SKILL_CATALOG_MAX} perícias` };
     }
     const result = this.import(skills, "merge");
     if ("error" in result) return result;
@@ -250,10 +250,10 @@ export function registerSkillRoutes(deps: {
     const parsed = parseSkillInput(req.body, true);
     if (!parsed.ok) return fail(res, 400, parsed.error);
     if (catalog.count() >= SKILL_CATALOG_MAX) {
-      return fail(res, 409, `O catálogo aceita até ${SKILL_CATALOG_MAX} skills`);
+      return fail(res, 409, `O catálogo aceita até ${SKILL_CATALOG_MAX} perícias`);
     }
     const created = catalog.create(parsed.value);
-    if (created === "duplicate") return fail(res, 409, "Já existe uma skill com esse nome");
+    if (created === "duplicate") return fail(res, 409, "Já existe uma perícia com esse nome");
     onChanged();
     res.status(201).json(created);
   });
@@ -276,16 +276,16 @@ export function registerSkillRoutes(deps: {
 
   app.post("/api/skills/:id/duplicate", requireGm, (req, res) => {
     const created = catalog.duplicate(Number(req.params.id));
-    if (created === null) return fail(res, 404, "Skill não encontrada");
+    if (created === null) return fail(res, 404, "Perícia não encontrada");
     if (created === "limit")
-      return fail(res, 409, `O catálogo aceita até ${SKILL_CATALOG_MAX} skills`);
+      return fail(res, 409, `O catálogo aceita até ${SKILL_CATALOG_MAX} perícias`);
     onChanged();
     res.status(201).json(created);
   });
 
   app.post("/api/skills/:id/restore", requireGm, (req, res) => {
     if (!catalog.setRemoved(Number(req.params.id), false)) {
-      return fail(res, 404, "Skill não encontrada");
+      return fail(res, 404, "Perícia não encontrada");
     }
     onChanged();
     res.json(catalog.byId(Number(req.params.id)));
@@ -293,13 +293,13 @@ export function registerSkillRoutes(deps: {
 
   app.patch("/api/skills/:id", requireGm, (req, res) => {
     if (catalog.byId(Number(req.params.id))?.book) {
-      return fail(res, 403, "Skill do livro: não pode ser editada. Duplique para fazer a sua");
+      return fail(res, 403, "Perícia do livro: não pode ser editada. Duplique para fazer a sua");
     }
     const parsed = parseSkillInput(req.body, false);
     if (!parsed.ok) return fail(res, 400, parsed.error);
     const updated = catalog.update(Number(req.params.id), parsed.value);
-    if (updated === null) return fail(res, 404, "Skill não encontrada");
-    if (updated === "duplicate") return fail(res, 409, "Já existe uma skill com esse nome");
+    if (updated === null) return fail(res, 404, "Perícia não encontrada");
+    if (updated === "duplicate") return fail(res, 409, "Já existe uma perícia com esse nome");
     onChanged();
     res.json(updated);
   });
@@ -309,11 +309,15 @@ export function registerSkillRoutes(deps: {
   app.delete("/api/skills/:id", requireGm, (req, res) => {
     const id = Number(req.params.id);
     const skill = catalog.byId(id);
-    if (!skill) return fail(res, 404, "Skill não encontrada");
-    if (skill.book) return fail(res, 403, "Skill do livro, não pode ser excluída");
+    if (!skill) return fail(res, 404, "Perícia não encontrada");
+    if (skill.book) return fail(res, 403, "Perícia do livro, não pode ser excluída");
     if (req.query.purge === "1") {
       if ((usageOf?.(skill.name) ?? 0) > 0) {
-        return fail(res, 409, "Ainda há fichas com essa skill. Restaure ou tire das fichas antes");
+        return fail(
+          res,
+          409,
+          "Ainda há fichas com essa perícia. Restaure ou tire das fichas antes",
+        );
       }
       catalog.delete(id);
     } else {

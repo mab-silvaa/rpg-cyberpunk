@@ -59,7 +59,7 @@ describe("regras da ficha", () => {
     expect(deathSave(sheet(9, 5))).toBe(9);
   });
 
-  it("teste de skill: STAT + nível, em expressão de dado", () => {
+  it("teste de perícia: STAT + nível, em expressão de dado", () => {
     const data = sheet(5, 5);
     data.stats.REF = 7;
     const total = skillTotal(data, { name: "Handgun", stat: "REF", level: 4 });
@@ -77,7 +77,7 @@ describe("regras da ficha", () => {
     expect(data.luckCurrent).toBe(data.stats.LUCK);
   });
 
-  it("a lista de skills padrão não repete nome e liga cada uma a um STAT", () => {
+  it("a lista de perícias padrão não repete nome e liga cada uma a um STAT", () => {
     const names = DEFAULT_SKILLS.map((s) => s.name);
     expect(new Set(names).size).toBe(names.length);
     expect(DEFAULT_SKILLS.every((s) => s.level === 0)).toBe(true);

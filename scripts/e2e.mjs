@@ -279,17 +279,17 @@ try {
   await gm.getByRole("tab", { name: "Fichas" }).click();
   await gm.getByRole("button", { name: "Zeta", exact: true }).waitFor();
 
-  log("Ficha: arma com skill escolhida na lista, ROF e notas ficam salvos");
+  log("Ficha: arma com perícia escolhida na lista, ROF e notas ficam salvos");
   // O catálogo nasce vazio: o mestre acrescenta as skills do jogo e o jogador escolhe uma.
   await api(gm, "POST", "/api/skills/import-defaults");
   // Skill do livro não se edita: o mestre duplica e descreve a cópia.
   const book = (await api(gm, "GET", "/api/skills")).find((x) => x.name === "Handgun");
   const copy = await api(gm, "POST", `/api/skills/${book.id}/duplicate`);
   await api(gm, "PATCH", `/api/skills/${copy.id}`, { description: "Tiros com pistola." });
-  await player.getByRole("combobox", { name: "Escolher uma skill do catálogo" }).fill("handg");
+  await player.getByRole("combobox", { name: "Escolher uma perícia do catálogo" }).fill("handg");
   await player.getByRole("option", { name: /Handgun \(cópia\)/ }).click();
   await player.getByText("Tiros com pistola.").first().waitFor();
-  await player.getByRole("button", { name: "Adicionar skill", exact: true }).click();
+  await player.getByRole("button", { name: "Adicionar perícia", exact: true }).click();
   check(
     (await player.getByRole("button", { name: "Nova arma" }).count()) === 0,
     "armas ficam fora da aba principal da ficha",
@@ -297,7 +297,7 @@ try {
   await player.getByRole("tab", { name: "Armas" }).click();
   if (shots) await player.screenshot({ path: path.join(shots, "e2e-ficha-armas.png") });
   await player.getByRole("button", { name: "Nova arma" }).click();
-  await player.getByLabel("Skill da arma").selectOption({ index: 1 });
+  await player.getByLabel("Perícia da arma").selectOption({ index: 1 });
   await player.getByLabel("ROF").fill("2");
   await player.getByLabel("Notas da arma").fill("Silenciador");
   let weapon;
@@ -309,17 +309,17 @@ try {
       .flatMap((c) => c.data.weapons)
       .find((w) => w.notes === "Silenciador" && w.rof === 2);
   }
-  check(weapon && weapon.rof === 2 && weapon.skill !== "", "arma salva com skill, ROF e notas");
+  check(weapon && weapon.rof === 2 && weapon.skill !== "", "arma salva com perícia, ROF e notas");
 
-  log("Mestre cria uma skill no catálogo pela tela");
-  await gm.getByRole("tab", { name: "Skills" }).click();
-  await gm.getByRole("button", { name: "Nova skill" }).click();
-  await gm.getByLabel("Nome da skill").fill("Hackear drones");
-  await gm.getByLabel("O que a skill faz").fill("Invadir drones de segurança.");
-  await gm.getByRole("button", { name: "Criar skill" }).click();
-  await gm.getByText("Skill salva").waitFor();
+  log("Mestre cria uma perícia no catálogo pela tela");
+  await gm.getByRole("tab", { name: "Perícias" }).click();
+  await gm.getByRole("button", { name: "Nova perícia" }).click();
+  await gm.getByLabel("Nome da perícia").fill("Hackear drones");
+  await gm.getByLabel("O que a perícia faz").fill("Invadir drones de segurança.");
+  await gm.getByRole("button", { name: "Criar perícia" }).click();
+  await gm.getByText("Perícia salva").waitFor();
   await player.getByRole("tab", { name: "Ficha" }).last().click();
-  await player.getByRole("combobox", { name: "Escolher uma skill do catálogo" }).fill("hackear");
+  await player.getByRole("combobox", { name: "Escolher uma perícia do catálogo" }).fill("hackear");
   await player.getByRole("option", { name: /Hackear drones/ }).hover();
   await player.getByText("Invadir drones de segurança.").first().waitFor();
 

@@ -27,10 +27,10 @@ Como usar a lista:
   - Onde: ficha sobre a mesa (janela de 920), ficha em tela cheia (< 520) e janela solta (`CharacterSheet.tsx`, `SheetWindow.tsx`).
   - Desenhar: a faixa de caminho (nome longo cortado, onde fica o estado "Salvo / Salvando / Erro", ação de voltar), o que fica fixo em cada tamanho (inclusive a faixa de HP, SP e Humanity nas abas de itens) e o estado "Gravemente ferido" no cabeçalho, que hoje só aparece no cartão de HP.
   - Hoje: tudo rola junto, com a faixa "SALANDRA · Ficha de personagem · Salvo".
-- [ ] **c. Busca e filtro "Todas / Com nível" nas skills da ficha**
-  - O quê: campo de busca e filtro em grupo (como o `SegmentedFilter` do histórico) acima da lista de skills da própria ficha.
-  - Onde: aba Ficha, bloco Skills (`CharacterSheet.tsx`, linhas de 52 px).
-  - Desenhar: busca sem acento, filtro "Todas / Com nível", estado sem resultado ("nenhuma skill encontrada", limpar busca), contador no cabeçalho do bloco, nos 3 tamanhos; como convive com o seletor do catálogo que acrescenta skills.
+- [ ] **c. Busca e filtro "Todas / Com nível" nas perícias da ficha**
+  - O quê: campo de busca e filtro em grupo (como o `SegmentedFilter` do histórico) acima da lista de perícias da própria ficha.
+  - Onde: aba Ficha, bloco Perícias (`CharacterSheet.tsx`, linhas de 52 px).
+  - Desenhar: busca sem acento, filtro "Todas / Com nível", estado sem resultado ("nenhuma perícia encontrada", limpar busca), contador no cabeçalho do bloco, nos 3 tamanhos; como convive com o seletor do catálogo que acrescenta perícias.
   - Hoje: não existe; o seletor do catálogo (prancha 26) só serve para acrescentar.
 - [ ] **d. Role e Rank: menu ou texto livre**
   - O quê: no design Role e Rank são botões de menu. Aqui o Role é livre (cada jogador escreve o seu) e o Rank é um número.
@@ -84,7 +84,7 @@ Como usar a lista:
   - Desenhar: o popover (ponta, posição acima ou abaixo da barra, fechar por Esc, clique fora ou novo clique), o slider (de 4 a 2000 px no código; o que mostrar: valor numérico editável, prévia do tamanho sobre o mapa, atalhos de tamanho em casas da grade), o que cada ferramenta tem dentro (ex.: blur das bordas da fog, ver item **i**), e o aspecto no celular se o mestre usar.
   - Hoje: uma caixa de número ("Tamanho do pincel (px)") ao lado dos botões de fog; a ferramenta selecionada não faz nada ao ser clicada de novo.
 - [ ] **k. Barra esquerda com todos os ícones dos menus, popups arrastáveis e popout**
-  - O quê: os menus que hoje ficam no painel da direita (mestre: Cena, Tokens, Combate, Notas, Mesa, Fichas, Skills, Histórico; jogador: Ficha, Histórico e, no celular, Mesa) passam a ser ícones numa barra à esquerda, junto das ferramentas do mapa. Cada ícone abre o menu num popup que o usuário arrasta, e que pode sair para uma janela do navegador como a ficha já faz (`SheetWindow.tsx`).
+  - O quê: os menus que hoje ficam no painel da direita (mestre: Cena, Tokens, Combate, Notas, Mesa, Fichas, Perícias, Histórico; jogador: Ficha, Histórico e, no celular, Mesa) passam a ser ícones numa barra à esquerda, junto das ferramentas do mapa. Cada ícone abre o menu num popup que o usuário arrasta, e que pode sair para uma janela do navegador como a ficha já faz (`SheetWindow.tsx`).
   - Onde: toda a mesa no PC (mestre e jogador).
   - Desenhar: a barra esquerda completa (ordem, grupos, divisórias, contadores e bolinhas de novidade que hoje ficam nas abas, selo "mapa escondido"), o chrome do popup (barra de título arrastável, fechar, minimizar, ícone de janela externa, tamanho mínimo e máximo, foco e ordem quando há vários abertos, encaixe nas bordas, o que acontece quando a tela diminui), o estado "em janela solta" (o ícone marcado), e o mapa ocupando a largura inteira. Define também o destino do item **g** (menu lateral minimizável) e do botão "Salvar" e dos selos que hoje ficam na barra de cima. Celular: provavelmente continua como está; confirmar.
   - Hoje: painel fixo à direita com abas só de ícones (`GmPanel.tsx`, `PlayerPanel.tsx`), minimizável; só a ficha abre sobre a mesa e em janela solta.
@@ -104,7 +104,7 @@ Como usar a lista:
 - [ ] Gesto de arrastar o cartão do token para baixo para fechar (celular).
 - [ ] Botão "Reviver" na iniciativa do mestre (hoje só na lista de tokens e no menu do token).
 - [ ] Campo para notas de implantes e itens (hoje ficam na ficha sem campo; a prancha 18 só cobre armas).
-- [ ] Resumo de importação de skills com conflitos e gestão do catálogo em tela cheia no celular (prancha 26).
+- [ ] Resumo de importação de perícias com conflitos e gestão do catálogo em tela cheia no celular (prancha 26).
 - [ ] Ficha como "página do Notion" (título grande), estados de carregando e erro ao abrir a ficha e lembrança da aba aberta (prancha 21).
 - [ ] Menu "Mais" do token: erro no pé do menu, troca de lado quando falta espaço e "Iniciativa já rolada" para o dono.
 - [ ] Death Save sem botões (o valor sai do BODY): confirmar que é isso mesmo.
@@ -131,7 +131,7 @@ Aplicadas no código:
 - **Cartão rápido do token no celular** (15): `TokenCard.tsx`, aberto ao tocar num token no celular do jogador. O dono vê HP e SP e abre a ficha; outro jogador vê a foto, o nome e o HP em números (HP de personagem de jogador é público); NPC mostra só o estado em palavras (Em pé, Ferido, Caído); hostil mostra "Hostil" sem números; derrotado e token sem ficha só informam. O estado em palavras vem do servidor (`condition` em `TokenView`), então o jogador não precisa receber o HP de NPCs. Token oculto nunca chega ao jogador.
 - **Estado Derrotado** (16): campo `defeated` no token (migração 010). Hostil com HP zero cai sozinho, NPC aliado só pela marca do mestre ("Marcar derrotado" no menu do token), jogador nunca. No mapa o token apaga, fica abaixo dos vivos e não arrasta (`TokenShape.tsx`, `MapView.tsx`). Na iniciativa a entrada desce para "Derrotados" e a vez a pula (`Initiative.next` no servidor, `InitiativePanel.tsx`). Na lista de tokens do mestre a linha apaga e ganha "Reviver" (`TokensPanel.tsx`); reviver um hostil que caiu por HP zero devolve 1 de HP à ficha. Na lista de fichas a vida em zero fica vermelha.
 - **Filtros em grupo** (17): `SegmentedFilter` em `ui.tsx`, usado no histórico (ciano para o jogador, magenta para o mestre) e na lista de fichas. Setas movem o foco.
-- **Armas na ficha** (18): colunas Arma, Skill (lista das skills da ficha), Dano, ROF, Munição e Notas, na coluna da direita abaixo das skills; no celular cada arma vira um cartão. Se a skill da arma sai da ficha, a arma fica em erro até escolher outra.
+- **Armas na ficha** (18): colunas Arma, Perícia (lista das perícias da ficha), Dano, ROF, Munição e Notas, na coluna da direita abaixo das perícias; no celular cada arma vira um cartão. Se a perícia da arma sai da ficha, a arma fica em erro até escolher outra.
 - **Cartão do token no PC (jogador)**: o mesmo `TokenCard` (variante `popover`), ancorado no token clicado, acima dele ou abaixo se não couber, preso às bordas do mapa e acompanhando pan e zoom (`MapView.tsx`, prop `tokenPopover`). Mostra foto (ou miniatura com iniciais), nome, selos e HP/estado conforme as mesmas regras do celular. Fecha por ✕, Esc ou clique no mapa. Sem a alça de arrastar nem o botão de ficha (a ficha já fica ao lado).
 
 ## O que ainda falta ou difere do design
@@ -157,7 +157,7 @@ Aplicadas no código (um PR só reuniu estas peças e os PRs 16 a 20):
 - **Ficha em abas (21):** ícones próprios (ficha, arma, chip, caixa), contador por aba, solução de celular (ícone em cima, contador vira bolinha), setas/Home/End trocam de aba, faixa fixa de HP, SP e Humanity nas abas de itens, cabeçalho de seção com botão "Novo" (`p-strip-row`).
 - **Janela solta (22):** ícone de janela externa, barra de 48 px com conexão e "Voltar à mesa" (`SheetWindow.tsx`), faixa vermelha sem conexão e aviso âmbar quando o navegador bloqueia o popup.
 - **Token: nome longo e zoom (25):** etiqueta curta (primeira palavra mais final curto como "A" ou "2", cortada em 16 letras), nome inteiro acima no hover e na seleção, etiqueta de 10 a 12 px, sem etiqueta abaixo de 50 % de zoom (exceto selecionado, vez e hover), token com mínimo de 15 px sem iniciais, token da vez por cima e selecionado logo abaixo, área de toque de 44 px.
-- **Catálogo de skills (26):** seletor pesquisável (busca sem acento, setas, Enter, Esc, descrição embaixo), balão de info com atraso de 400 ms no hover, foco e toque (`InfoTip.tsx`), selo "Personalizada" magenta com pincel e busca na gestão do catálogo.
+- **Catálogo de perícias (26):** seletor pesquisável (busca sem acento, setas, Enter, Esc, descrição embaixo), balão de info com atraso de 400 ms no hover, foco e toque (`InfoTip.tsx`), selo "Personalizada" magenta com pincel e busca na gestão do catálogo.
 - **Cartão do token no PC (27):** popover de 300 px com ponta de 12 px, acima ou abaixo conforme couber, deslizando para dentro do mapa; foto de 96 px (hexágono para NPC); SP de personagem de jogador aparece para todos os jogadores (`sp` em `TokenView`, nunca de NPC); ações "Ver ficha" (cadeado se não for do jogador) e "Centralizar no mapa".
 
 ## O que ficou de fora ou difere das pranchas 19 a 27
@@ -167,7 +167,7 @@ Aplicadas no código (um PR só reuniu estas peças e os PRs 16 a 20):
 3. **Pings:** a roda não tem a lista de teclas em conflito além das reservadas; o "Som dos pings" é um bipe curto simples (sem arquivo de áudio).
 4. **Rolagem:** a animação roda no cartão do histórico e também na "última rolagem" da barra de dados. O aviso de cartão novo com bolinha na aba já existia.
 5. **Ficha (21):** foi mantida a folha atual (faixa, abas, blocos) com as abas, os ícones, os contadores e a faixa de vida do design; não foi refeito o layout de "página do Notion" com título grande, nem os estados de carregando e erro ao abrir, nem a lembrança da aba aberta entre aberturas.
-6. **Skills (26):** o campo "Skill da arma" continua uma lista simples; não há o resumo de importação com conflitos (a importação tem somar ou substituir) nem a gestão do catálogo em tela cheia no celular.
+6. **Perícias (26):** o campo "Perícia da arma" continua uma lista simples; não há o resumo de importação com conflitos (a importação tem somar ou substituir) nem a gestão do catálogo em tela cheia no celular.
 7. **Opções:** as opções de cursor e ping ficam num diálogo "Opções do mapa", e não numa aba de ajustes (o painel não tem essa aba); as chaves não valem se houver outro diálogo aberto.
 
 ## Peças entregues pelo Design (pranchas 28 a 32)
@@ -175,7 +175,7 @@ Aplicadas no código (um PR só reuniu estas peças e os PRs 16 a 20):
 Aplicadas no código num PR só:
 
 - **Histórico (28):** cada ping vira uma linha de 48 px no histórico (quadrado na cor do jogador com o ícone do ping, "×N" quando o mesmo jogador pinga o mesmo tipo em 10 s, "Ir ao ponto" que centraliza o mapa e, no celular, volta para a aba do mapa; "Cena anterior" quando o ping foi em outra cena). Filtro "Pings" ao lado de "Combate", apagado quando a opção "Mostrar pings no histórico" (em "Opções do mapa") está desligada. Os pings do histórico ficam só na sessão do navegador (não vão para o banco). O cartão de dano mostra a origem: o servidor guarda quem mudou o HP (`combat_events.author`, `author_name`, `source`, migração 013). "Mestre ajustou o HP de X / Ajuste direto, sem rolagem" para o mestre, "Origem oculta" para os jogadores quando foi o mestre, "X se feriu" quando o dono mexe na própria ficha e "{nome} causou dano a X" quando outro jogador mexe.
-- **Skills (29):** skills do jogo viram skills **do livro** (`skill_catalog.book`): selo "Livro", cadeado, editor só de leitura com aviso âmbar e "Duplicar para editar" (cria "X (cópia)" editável). Excluir uma skill agora **remove** (`skill_catalog.removed`): ela some da escolha, fica nas fichas com selo "Removida", riscada, com o nível congelado e o dado apagado; armas com essa skill aparecem inválidas. Aba "Removidas (N)" na gestão com "Restaurar" e "Excluir de vez" (recusado enquanto alguma ficha usa). No celular, escolher skill abre uma folha de baixo com busca de 52 px, erro com "Tentar de novo" e "Peça ao mestre" quando não acha.
+- **Perícias (29):** perícias do jogo viram perícias **do livro** (`skill_catalog.book`): selo "Livro", cadeado, editor só de leitura com aviso âmbar e "Duplicar para editar" (cria "X (cópia)" editável). Excluir uma perícia agora **remove** (`skill_catalog.removed`): ela some da escolha, fica nas fichas com selo "Removida", riscada, com o nível congelado e o dado apagado; armas com essa perícia aparecem inválidas. Aba "Removidas (N)" na gestão com "Restaurar" e "Excluir de vez" (recusado enquanto alguma ficha usa). No celular, escolher perícia abre uma folha de baixo com busca de 52 px, erro com "Tentar de novo" e "Peça ao mestre" quando não acha.
 - **Token (30):** botão "Mais" no cartão (mestre: rolar iniciativa, esconder ou mostrar, marcar derrotado ou reviver, duplicar, mudar foto, remover do mapa com confirmação; dono: rolar iniciativa, abrir ficha em janela solta, mudar foto), com setas no menu e motivo no item apagado. **Nota do mestre** no token de NPC (`tokens.gm_note`, até 200 letras, Ctrl+Enter salva, nunca chega ao jogador). O mestre agora também tem o cartão do token no PC, com HP e SP em número e selo "Oculto". **Pilha de tokens:** tokens a menos de 15 px na tela ganham um contador âmbar; passar o mouse, clicar ou Enter abre "N tokens aqui" (6 linhas visíveis, depois rola), com a vez primeiro, derrotados riscados, ocultos com olho magenta (só o mestre) e anel no token ao passar o mouse na linha. No celular vira folha de baixo com linhas de 56 px. Jogadores podem enviar imagens (para "Mudar foto" no próprio token).
 - **Ficha (31):** a ficha sobre a mesa é uma janela de 920 px chanfrada que abre com escala em 150 ms, e encolhe por largura até tela cheia abaixo de 520 px. "Abrir em janela" abre uma janela do navegador de 520 × 760.
 - **Vitais (32):** bloco novo de vitais: cartão de HP com número grande editável, estado, barra com a marca de ferimento sério e botões −5, −1, +1, +5 (com erro acima do máximo); Humanity com EMP atual; SP de cabeça e corpo com passos; marcadores de Luck; Death Save. "Editar máximos" abre uma grade com HP, Humanity, Luck e SP máximos (`maxOverrides` na ficha; o valor igual ao do livro volta a seguir a regra).
@@ -187,7 +187,7 @@ Aplicadas no código num PR só:
 2. **Pings no histórico:** valem só para a sessão aberta; quem entra depois não vê os pings antigos.
 3. **Menu "Mais":** o erro aparece numa faixa no cartão, não no pé do menu; o menu não troca de lado quando falta espaço à direita; o dono não vê "Iniciativa já rolada" (o jogador não recebe os valores da iniciativa).
 4. **Vitais:** Death Save não tem botões, porque o valor sai do BODY.
-5. **Estados que dependem do socket:** os estados de carregando do cartão e da lista de skills seguem o padrão "salvando" que já existia.
+5. **Estados que dependem do socket:** os estados de carregando do cartão e da lista de perícias seguem o padrão "salvando" que já existia.
 6. **Interruptor "Jogadores movem tokens":** não existe peça de design para ele, então não entrou. Hoje cada jogador já move o próprio token.
 7. **Pranchas 1 a 27:** o arquivo do design não guarda versões antigas, então não deu para comparar uma a uma se mudaram depois de aplicadas; a revisão foi por amostragem (a única diferença achada foi o foco do teclado na roda de ping, aplicado acima).
 
@@ -202,21 +202,21 @@ Aplicadas no código num PR só:
 A aba Ficha ainda usava a "folha" antiga (caixas coladas de 1 px, atributos em 10 colunas, campos de 100 % de largura). Agora segue as medidas do design:
 
 - **Conteúdo:** padding de 24 px em cima e 28 px nos lados e embaixo (16 px na janela estreita, ≤ 700 px), 28 px entre blocos e 12 px dentro de cada bloco (24 px entre blocos no estreito).
-- **Cabeçalho de seção (21):** quadrado ciano de 8 px, título em Chakra Petch, contador, linha fina que ocupa o resto e a ação sempre na ponta direita (`SectionHead`). "Editar máximos" e os botões do mestre nas skills ficam ali.
+- **Cabeçalho de seção (21):** quadrado ciano de 8 px, título em Chakra Petch, contador, linha fina que ocupa o resto e a ação sempre na ponta direita (`SectionHead`). "Editar máximos" e os botões do mestre nas perícias ficam ali.
 - **Identificação (21):** bloco de iniciais de 64 px, nome grande editável, Role e Rank logo abaixo e as duas ações do jogo (Iniciativa ciano, Death Save vermelho) à direita. No estreito: bloco de 44 px, nome de 26 px e as ações numa linha inteira embaixo.
 - **Atributos (31):** grade de 5 fichinhas com 12 px de vão e filete ciano em cima (8 px e fonte menor no estreito).
 - **Vitais (32):** cartões e botões já eram os da proposta A. O que mudou: os cartões agora **crescem para preencher a linha** (a largura da prancha vira a mínima), então não sobra vão à direita; Luck e Death Save repartem a segunda linha. No celular o HP põe o número à esquerda e só − e + à direita, como no desenho.
 - **Máximos (32):** a grade usa o campo padrão (`TextField`) em 3 colunas (2 no celular).
-- **Skills (21):** linhas de 52 px dentro de uma caixa só (nome, selo de STAT, − nível +, total, dado, lixeira), sem cabeçalho de tabela; o seletor do catálogo (26) ocupa a linha de cima com o botão "Adicionar skill" ao lado. Abaixo de 520 px o selo de STAT some.
+- **Perícias (21):** linhas de 52 px dentro de uma caixa só (nome, selo de STAT, − nível +, total, dado, lixeira), sem cabeçalho de tabela; o seletor do catálogo (26) ocupa a linha de cima com o botão "Adicionar perícia" ao lado. Abaixo de 520 px o selo de STAT some.
 - **História (21):** Lifepath e Notas viram linhas recolhíveis (seta, nome, prévia do texto); abertas, mostram o campo de texto.
 
-Sai do código: `Box`, a grade `p-grid` e as classes de linha de skill da folha antiga.
+Sai do código: `Box`, a grade `p-grid` e as classes de linha de perícia da folha antiga.
 
 ### O que ainda difere ou depende do Design
 
 1. **Cartões que crescem:** a prancha 32 diz "a direita pode sobrar espaço" (cartões do tamanho do conteúdo). O Matheus achou isso estranho, então aqui os cartões preenchem a linha. Falta o Design confirmar ou desenhar essa variante (principalmente Luck e Death Save lado a lado).
 2. **Barra de cima, abas e cabeçalho fixos (21, 31):** no design a barra, o título e as abas ficam fixos e só o conteúdo rola; no app tudo rola junto e a faixa "SALANDRA · Ficha de personagem · Salvo" continua em vez do caminho "Fichas › Nome".
-3. **Busca e filtro "Todas / Com nível" nas skills da ficha (21):** não existem; o seletor do catálogo serve só para acrescentar.
+3. **Busca e filtro "Todas / Com nível" nas perícias da ficha (21):** não existem; o seletor do catálogo serve só para acrescentar.
 4. **Role e Rank:** no design são botões de menu; aqui são campos de texto/número, porque o Role é livre.
 5. **Estado "Gravemente ferido" no cabeçalho:** fica só no cartão de HP.
 
@@ -253,7 +253,7 @@ O que foi feito, resumido: Vitais enchendo a linha (HP com − e + sempre à mos
 
 O que difere ou ficou de fora (decidir com o Design ou com o Matheus):
 
-1. **Seletor do catálogo de skills:** o botão do cabeçalho do bloco passou a se chamar "Adicionar" (prancha 48) e abre o seletor do catálogo; o "Nova skill" que criava uma skill avulsa na ficha saiu (o mestre cria skills no catálogo, aba Skills). Ainda não é o popover do desenho (selos Livro/Personalizada, "Na ficha"): o seletor segue no lugar de antes.
+1. **Seletor do catálogo de perícias:** o botão do cabeçalho do bloco passou a se chamar "Adicionar" (prancha 48) e abre o seletor do catálogo; o "Nova perícia" que criava uma perícia avulsa na ficha saiu (o mestre cria perícias no catálogo, aba Perícias). Ainda não é o popover do desenho (selos Livro/Personalizada, "Na ficha"): o seletor segue no lugar de antes.
 2. **Janela solta:** a barra com a pílula de conexão saiu; a faixa de caminho a substitui. Só aparece aviso quando a conexão cai ou volta.
 3. **Dono da ficha (mestre):** no PC o seletor fica nas ações da faixa; no celular há a linha "Dono" de 52 px logo abaixo do caminho, com a folha de baixo "Dono de …" (prancha 45, seção 05; prancha 48). A folha não tem o aviso "pede confirmação" para quem já tem ficha, porque o app não limita a uma ficha por jogador.
 4. **Iniciativa e Death Save** ficam ocultos na ficha só de leitura, inclusive o botão "Rolar" do cartão de Death Save (prancha 48, decidido).

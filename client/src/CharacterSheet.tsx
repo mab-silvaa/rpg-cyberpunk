@@ -245,13 +245,13 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
         <span className="fh-skill-name">
           {freeEdit ? (
             <input
-              aria-label="Nome da skill"
+              aria-label="Nome da perícia"
               value={skill.name}
               maxLength={40}
               onChange={(e) => updateSkill(i, { name: e.target.value })}
             />
           ) : (
-            <span className="skill-name" aria-label="Nome da skill" title={skill.name}>
+            <span className="skill-name" aria-label="Nome da perícia" title={skill.name}>
               <Marked text={skill.name} query={query} />
             </span>
           )}
@@ -266,9 +266,9 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
             </Badge>
           )}
           {listed && (
-            <InfoTip label={removed ? "Sobre esta skill" : `O que ${skill.name} faz`}>
+            <InfoTip label={removed ? "Sobre esta perícia" : `O que ${skill.name} faz`}>
               {removed
-                ? `Esta skill foi removida do catálogo pelo mestre. Nível ${skill.level} e total ${total(skill)} estão guardados e voltam se ela for restaurada.`
+                ? `Esta perícia foi removida do catálogo pelo mestre. Nível ${skill.level} e total ${total(skill)} estão guardados e voltam se ela for restaurada.`
                 : listed.description || "O mestre ainda não escreveu a descrição."}
             </InfoTip>
           )}
@@ -276,7 +276,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
         {freeEdit ? (
           <span className="fh-chip">
             <select
-              aria-label="STAT da skill"
+              aria-label="STAT da perícia"
               value={skill.stat}
               onChange={(e) => updateSkill(i, { stat: e.target.value as StatKey })}
             >
@@ -286,7 +286,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
             </select>
           </span>
         ) : (
-          <span className="fh-chip" title="STAT da skill">
+          <span className="fh-chip" title="STAT da perícia">
             {skill.stat}
           </span>
         )}
@@ -298,7 +298,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
             onClick={() => updateSkill(i, { level: skill.level - 1 })}
           />
           <input
-            aria-label="Nível da skill"
+            aria-label="Nível da perícia"
             type="number"
             min={0}
             max={CHARACTER_LIMITS.skillLevel}
@@ -513,16 +513,16 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
                 onCommit={(meters) => edit("visionM", meters)}
               />
 
-              <section className="fh-sec" aria-label="Skills">
+              <section className="fh-sec" aria-label="Perícias">
                 <SectionHead
-                  title="Skills"
+                  title="Perícias"
                   count={filtered ? `${shown.length} de ${data.skills.length}` : data.skills.length}
                 >
                   {!ro && (
                     <Button
                       size="sm"
                       icon="plus"
-                      aria-label="Adicionar skill do catálogo"
+                      aria-label="Adicionar perícia do catálogo"
                       onClick={() => addFromCatalog(true)}
                     >
                       Adicionar
@@ -532,10 +532,10 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
                     <>
                       <Button
                         size="sm"
-                        title="Acrescentar as skills do jogo que faltam"
+                        title="Acrescentar as perícias do jogo que faltam"
                         onClick={addDefaultSkills}
                       >
-                        Skills do jogo
+                        Perícias do jogo
                       </Button>
                     </>
                   )}
@@ -558,7 +558,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
                   </div>
                 )}
                 {data.skills.length === 0 ? (
-                  <p className="details">Nenhuma skill na ficha ainda.</p>
+                  <p className="details">Nenhuma perícia na ficha ainda.</p>
                 ) : (
                   <>
                     <div className="fh-find">
@@ -566,8 +566,8 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
                         <Icon name="search" size={18} />
                         <input
                           ref={searchRef}
-                          aria-label="Buscar skill na ficha"
-                          placeholder="Buscar skill"
+                          aria-label="Buscar perícia na ficha"
+                          placeholder="Buscar perícia"
                           value={query}
                           onChange={(e) => setQuery(e.target.value)}
                           onKeyDown={(e) => {
@@ -592,7 +592,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
                         )}
                       </label>
                       <SegmentedFilter
-                        label="Filtro de skills"
+                        label="Filtro de perícias"
                         value={levelFilter}
                         onChange={setLevelFilter}
                         options={[
@@ -606,17 +606,17 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
                         <p className="fh-empty-title">
                           <Icon name="search" size={18} />
                           {q && levelFilter === "nivel" && foundInAll
-                            ? `Nenhuma skill com nível para “${q}”.`
+                            ? `Nenhuma perícia com nível para “${q}”.`
                             : q
-                              ? `Nenhuma skill encontrada para “${q}”.`
-                              : "Nenhuma skill com nível."}
+                              ? `Nenhuma perícia encontrada para “${q}”.`
+                              : "Nenhuma perícia com nível."}
                         </p>
                         <p className="details">
                           {q && levelFilter === "nivel" && foundInAll
                             ? "Há resultados em “Todas”, com nível 0."
                             : q
-                              ? "A busca ignora acentos e maiúsculas. Talvez a skill ainda não esteja na ficha."
-                              : "Todas as skills da ficha estão com nível 0."}
+                              ? "A busca ignora acentos e maiúsculas. Talvez a perícia ainda não esteja na ficha."
+                              : "Todas as perícias da ficha estão com nível 0."}
                         </p>
                         <div className="fh-empty-actions">
                           {levelFilter === "nivel" && (!q || foundInAll) && (
@@ -787,7 +787,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
               <div className="p-table">
                 <div className="p-row p-head weapons">
                   <span className="grow">Arma</span>
-                  <span className="w-skill">Skill</span>
+                  <span className="w-perícia">Perícia</span>
                   <span className="w-dmg">Dano</span>
                   <span className="w-rof">ROF</span>
                   <span className="w-ammo">Munição</span>
@@ -824,18 +824,18 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
                         className={`p-cell w-skill${missingSkill || removedSkill ? " invalid" : ""}`}
                         title={
                           removedSkill
-                            ? "Essa skill foi removida. Escolha outra para rolar o ataque."
+                            ? "Essa perícia foi removida. Escolha outra para rolar o ataque."
                             : undefined
                         }
                       >
                         <select
-                          aria-label="Skill da arma"
+                          aria-label="Perícia da arma"
                           aria-invalid={missingSkill || removedSkill || undefined}
                           value={missingSkill ? "" : weapon.skill}
                           disabled={ro}
                           onChange={(e) => update({ skill: e.target.value })}
                         >
-                          <option value="">Escolher skill</option>
+                          <option value="">Escolher perícia</option>
                           {skillNames.map((n) => (
                             <option key={n} value={n}>
                               {n}
@@ -906,7 +906,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
                           icon="dice"
                           size="sm"
                           variant="ghost"
-                          label={`Atacar com ${weapon.name || "arma"}${attack === null ? " (skill não encontrada: +0)" : ` (+${attack})`}`}
+                          label={`Atacar com ${weapon.name || "arma"}${attack === null ? " (perícia não encontrada: +0)" : ` (+${attack})`}`}
                           disabled={removedSkill}
                           onClick={() =>
                             roll(checkExpression(attack ?? 0), `Ataque: ${weapon.name}`)
@@ -932,7 +932,7 @@ export function CharacterSheet({ character, onSave, onRoll, readOnly, trail }: P
                       </span>
                       {missingSkill && (
                         <span className="p-error" role="alert">
-                          Escolha uma skill da ficha.
+                          Escolha uma perícia da ficha.
                         </span>
                       )}
                     </div>

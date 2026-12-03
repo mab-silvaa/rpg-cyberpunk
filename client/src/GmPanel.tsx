@@ -78,7 +78,7 @@ const TABS: TabItem<GmTab>[] = [
   { key: "notas", label: "Notas", icon: "note" },
   { key: "mesa", label: "Mesa", icon: "users" },
   { key: "fichas", label: "Fichas", icon: "sheet" },
-  { key: "skills", label: "Skills", icon: "shield" },
+  { key: "skills", label: "Perícias", icon: "shield" },
   { key: "historico", label: "Histórico", icon: "clock" },
 ];
 
