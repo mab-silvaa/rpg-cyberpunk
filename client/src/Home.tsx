@@ -1,8 +1,9 @@
 import { useSkillCatalog } from "./skillCatalog";
 import { usePlayerNotes } from "./playerNotes";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { io, type Socket } from "socket.io-client";
 import {
+  CHARACTER_NAME_FALLBACK,
   type CharacterData,
   type CharacterReply,
   type CharacterView,
@@ -38,7 +39,14 @@ import {
 } from "@vtt/shared";
 import { ApiFailure, api } from "./api";
 import { DiceBar, useDice } from "./DicePanel";
-import { GmPanel } from "./GmPanel";
+import {
+  GM_TABS,
+  GmMenu,
+  GmPanel,
+  GmSheetHost,
+  type GmTab,
+  type Props as GmProps,
+} from "./GmPanel";
 import { Icon } from "./icons";
 import { InitiativeBar } from "./InitiativePanel";
 import { MapView, type PointerProps } from "./MapView";
@@ -46,19 +54,15 @@ import { PointerOptionsDialog } from "./PointerOptions";
 import { playPingSound, usePointerSettings, type CursorEntry, type PingEntry } from "./pointers";
 import { TokenCard } from "./TokenCard";
 import { useTokenMenu } from "./tokenMenu";
-import {
-  PLAYER_TABS,
-  PLAYER_TABS_PC,
-  PlayerContent,
-  PlayerTabs,
-  type PlayerTab,
-} from "./PlayerPanel";
+import { PLAYER_TABS, PLAYER_MENUS, PlayerContent, type PlayerTab } from "./PlayerPanel";
+import { Rail, RailButton, type RailButtonProps } from "./Rail";
+import { PopupLayer, usePopups, type PopupMeta } from "./Popups";
 import { useUnseen } from "./useUnseen";
 import { HistoryContext, type HistoryActions } from "./historyContext";
 import { Vital } from "./CharacterSheet";
 import { RenameDialog } from "./Rename";
-import { PlayerRestoring } from "./Saves";
-import { useNarrowScreen } from "./useNarrow";
+import { PlayerRestoring, SavesPopup, takeRestoredNotice } from "./Saves";
+import { useDockedScreen, useNarrowScreen } from "./useNarrow";
 import { Alert, Badge, Button, IconButton, MoreMenu, useToast, type MenuItem } from "./ui";
 import {
   BackupBanner,
@@ -77,7 +81,61 @@ import {
 type Status = "conectando" | "conectado" | "desconectado";
 type VttSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
-export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: () => void }) {
+/** Menus da barra esquerda e seus popups (prancha 44): tamanho da primeira abertura e se podem sair da mesa. */
+const POPUP_METAS: Record<string, PopupMeta> = {
+  cena: { key: "cena", title: "Cena", icon: "scene", size: { w: 400, h: 560 }, popout: false },
+  tokens: { key: "tokens", title: "Tokens", icon: "users", size: { w: 380, h: 520 }, popout: true },
+  combate: {
+    key: "combate",
+    title: "Combate",
+    icon: "swords",
+    size: { w: 380, h: 440 },
+    popout: true,
+  },
+  notas: { key: "notas", title: "Notas", icon: "note", size: { w: 400, h: 520 }, popout: true },
+  mesa: { key: "mesa", title: "Mesa", icon: "monitor", size: { w: 400, h: 560 }, popout: true },
+  fichas: {
+    key: "fichas",
+    title: "Fichas",
+    icon: "sheet",
+    size: { w: 1000, h: 620 },
+    popout: true,
+  },
+  skills: {
+    key: "skills",
+    title: "Perícias",
+    icon: "chip",
+    size: { w: 440, h: 560 },
+    popout: true,
+  },
+  historico: {
+    key: "historico",
+    title: "Histórico",
+    icon: "history",
+    size: { w: 400, h: 520 },
+    popout: true,
+  },
+  ficha: { key: "ficha", title: "Ficha", icon: "sheet", size: { w: 400, h: 560 }, popout: true },
+  saves: {
+    key: "saves",
+    title: "Saves",
+    icon: "save",
+    size: { w: 560, h: 620 },
+    popout: false,
+    bare: true,
+  },
+};
+
+export function Home({
+  user: sessionUser,
+  onLogout,
+  popout,
+}: {
+  user: User;
+  onLogout: () => void;
+  /** Menu aberto numa janela solta (`/?menu=tokens`): a página mostra só ele. */
+  popout?: string;
+}) {
   const [status, setStatus] = useState<Status>("conectando");
   const narrow = useNarrowScreen();
   const [players, setPlayers] = useState<PresenceUser[]>([]);
@@ -119,23 +177,6 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   const [liveDrag, setLiveDrag] = useState<{ id: number; x: number; y: number } | null>(null);
   const autoVisionRef = useRef(false);
   const draggingRef = useRef(false);
-  // Menu lateral minimizado (PC): lembrado neste navegador.
-  const [sideCollapsed, setSideCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem("salandra.sideCollapsed") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const toggleSide = () =>
-    setSideCollapsed((on) => {
-      try {
-        localStorage.setItem("salandra.sideCollapsed", on ? "0" : "1");
-      } catch {
-        /* sem armazenamento: só vale nesta sessão */
-      }
-      return !on;
-    });
   // Só o mestre: lista de cenas e a cena que ele está olhando em prévia.
   const [scenes, setScenes] = useState<SceneSummary[]>([]);
   const [previewId, setPreviewId] = useState<number | null>(null);
@@ -154,8 +195,27 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   const [mutedPings, setMutedPings] = useState<number[]>([]);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const { toast, show } = useToast();
+  const docked = useDockedScreen();
+  // Depois de restaurar um save a página recarrega: o popup Saves volta aberto com o aviso verde.
+  const [restored] = useState(() => (sessionUser.isGm ? takeRestoredNotice() : null));
+  const popups = usePopups({
+    metas: POPUP_METAS,
+    docked,
+    initial: restored && !narrow && !popout ? ["saves"] : [],
+    onBlocked: () => show("O navegador bloqueou a janela. Permita pop-ups para este site."),
+  });
+  // A barra esquerda existe em tudo que não é celular; no celular o mestre segue com o painel de abas.
+  const [toolsHost, setToolsHost] = useState<HTMLDivElement | null>(null);
+  const [savesBusy, setSavesBusy] = useState(false);
   /** Avisa o jogador que o mestre travou ou liberou os tokens (prancha 37, seção 03). */
   const announceMove = useRef<(allowed: boolean) => void>(() => undefined);
+  /** Avisa o jogador que o mestre ligou ou desligou uma ficha dele (prancha 45, seção 04). */
+  const announceSheet = useRef<(kind: "linked" | "unlinked", c: CharacterView) => void>(
+    () => undefined,
+  );
+  const charactersRef = useRef<CharacterView[]>([]);
+  /** Quando foi criada a ficha do próprio jogador (não é um vínculo do mestre). */
+  const ownCreateAt = useRef(0);
   const { refresh: refreshSkills } = useSkillCatalog();
   const { refresh: refreshNotes } = usePlayerNotes();
 
@@ -211,10 +271,19 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     s.on("initiative:set", setInitiative);
     s.on("skills:changed", refreshSkills);
     s.on("notes:changed", refreshNotes);
-    s.on("character:update", (c) => setCharacters((current) => upsertCharacter(current, c)));
-    s.on("character:remove", (id) =>
-      setCharacters((current) => current.filter((c) => c.id !== id)),
-    );
+    s.on("character:update", (c) => {
+      const known = charactersRef.current.some((x) => x.id === c.id);
+      if (!sessionUser.isGm && !known && c.ownerId === sessionUser.id) {
+        if (Date.now() - ownCreateAt.current > 2000) announceSheet.current("linked", c);
+      }
+      setCharacters((current) => upsertCharacter(current, c));
+    });
+    s.on("character:remove", (id) => {
+      const gone = charactersRef.current.find((x) => x.id === id);
+      if (!sessionUser.isGm && gone?.ownerId === sessionUser.id)
+        announceSheet.current("unlinked", gone);
+      setCharacters((current) => current.filter((c) => c.id !== id));
+    });
     s.on("dice:result", (roll) => setRolls((current) => addRoll(current, roll)));
     s.on("log:event", (event) => setEvents((current) => addEvent(current, event)));
     s.on("fog:set", (fog) => setFogs((current) => ({ ...current, [fog.sceneId]: fog })));
@@ -280,7 +349,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       s.disconnect();
       socketRef.current = null;
     };
-  }, [onLogout, refreshSkills, refreshNotes]);
+  }, [onLogout, refreshSkills, refreshNotes, sessionUser.id, sessionUser.isGm]);
 
   useEffect(() => {
     if (user.isGm) void api.scenes().then(setScenes, () => undefined);
@@ -428,6 +497,35 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     };
   }, [user.isGm, ownsToken, show]);
 
+  useEffect(() => {
+    charactersRef.current = characters;
+  }, [characters]);
+  const [sheetNews, setSheetNews] = useState(0);
+  const [sheetSeen, setSheetSeen] = useState(0);
+  useEffect(() => {
+    announceSheet.current = (kind, c) => {
+      const sheetName = c.data.handle || CHARACTER_NAME_FALLBACK;
+      setSheetNews((n) => n + 1);
+      show(
+        kind === "linked"
+          ? {
+              icon: "link",
+              title: `O mestre ligou você à ficha ${sheetName}`,
+              detail: "Agora você edita a ficha e move o token.",
+              ms: 8000,
+              action: { label: "Abrir ficha", onClick: () => popups.open("ficha") },
+            }
+          : {
+              tone: "info",
+              icon: "unlink",
+              title: `Você não controla mais a ficha ${sheetName}`,
+              detail: "O mestre desfez o vínculo. A ficha continua na mesa.",
+              ms: 8000,
+            },
+      );
+    };
+  }, [show, popups]);
+
   // Esc sai da "Visão do jogador".
   useEffect(() => {
     if (!playerView) return;
@@ -514,6 +612,29 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     actionError: tokenMenu.error?.tokenId === token.id ? tokenMenu.error.message : undefined,
   });
 
+  // Teclas 1 a 8 abrem e fecham os menus da barra esquerda (1 a 3 para o jogador).
+  const railOn = !narrow && !popout;
+  const toggleMenu = popups.toggle;
+  useEffect(() => {
+    if (!railOn || asPlayer) return;
+    const menuKeys: string[] = (user.isGm ? GM_TABS : PLAYER_MENUS).map((m) => m.key);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented)
+        return;
+      if (!/^[1-9]$/.test(e.key)) return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)))
+        return;
+      if (document.querySelector("[aria-modal='true'], .ping-wheel")) return;
+      const key = menuKeys[Number(e.key) - 1];
+      if (!key) return;
+      e.preventDefault();
+      toggleMenu(key);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [railOn, asPlayer, user.isGm, toggleMenu]);
+
   const outsideActive = !asPlayer && preview !== undefined && preview.id !== activeScene?.id;
   const activeEntry = initiative.entries.find((e) => e.id === initiative.activeId);
   const turnTokenId = activeEntry?.tokenId ?? null;
@@ -559,6 +680,7 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
   const map = (
     <MapView
       viewOnly={narrow || asPlayer}
+      toolsHost={toolsHost}
       scene={mapScene}
       preview={outsideActive}
       // Na prévia as réguas da cena ativa não fazem sentido, e a régua do mestre não deve vazar.
@@ -588,8 +710,8 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
                   asPlayer
                     ? undefined
                     : user.isGm
-                      ? (setSideCollapsed(false), setGmSheetId(token.characterId))
-                      : (setSideCollapsed(false), setPlayerTab("ficha"))
+                      ? setGmSheetId(token.characterId)
+                      : popups.open("ficha")
                 }
                 onClose={() => setSelectedTokenId(null)}
               />
@@ -613,8 +735,6 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     />
   );
 
-  // PC: só Ficha e Histórico; o estado compartilhado com o celular cai em Ficha.
-  const pcTab: PlayerTab = playerTab === "historico" || playerTab === "notas" ? playerTab : "ficha";
   // "Ver como jogador": as rolagens e os acontecimentos secretos não aparecem (prancha 39).
   const history = useMemo(
     () =>
@@ -639,7 +759,12 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     }),
     [activeScene?.id, players, pointerSettings.pingHistory, narrow],
   );
-  const unseenHistory = useUnseen(history, pcTab === "historico");
+  // O histórico conta como visto com o popup na frente (ou na janela solta).
+  const historyState = popups.stateOf("historico");
+  const unseenHistory = useUnseen(history, historyState === "front" || historyState === "popped");
+  const sheetState = popups.stateOf("ficha");
+  const sheetViewing = sheetState === "front" || sheetState === "popped";
+  if (sheetViewing && sheetSeen !== sheetNews) setSheetSeen(sheetNews);
   const lastRoll = user.isGm
     ? rolls.at(-1)
     : [...rolls].reverse().find((r) => r.userId === user.id);
@@ -654,12 +779,114 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
     dice,
     onSaveCharacter: saveCharacter,
     onRoll: rollDice,
-    onCharacterCreated: addCharacter,
+    onCharacterCreated: (c: CharacterView) => {
+      ownCreateAt.current = 0;
+      addCharacter(c);
+    },
+    onCreatingSheet: () => {
+      ownCreateAt.current = Date.now();
+    },
     onCharacterRemoved: removeCharacter,
-    onSeeHistory: () => setPlayerTab("historico"),
+    onSeeHistory: () => (narrow ? setPlayerTab("historico") : popups.open("historico")),
   };
 
   if (restoring && !user.isGm) return <PlayerRestoring />;
+
+  const gmProps: GmProps = {
+    self: user,
+    players,
+    scenes,
+    onScenes: setScenes,
+    previewId,
+    onPreview: setPreviewId,
+    shownScene: shown,
+    tokens: shownTokens,
+    fog: shownFog,
+    autoVision,
+    characters,
+    onCharacterCreated: addCharacter,
+    onCharacterRemoved: removeCharacter,
+    onSaveCharacter: saveCharacter,
+    onRoll: rollDice,
+    history,
+    dice,
+    initiative,
+    selectedTokenId,
+    onSelectToken: setSelectedTokenId,
+    onTokenChange: changeToken,
+    onTokenRemove: removeToken,
+    tunnel,
+    onCopyLink: () => void copyLink(),
+    mutedPings,
+    onMutePings: mutePing,
+    openSheetId: gmSheetId,
+    onOpenSheet: setGmSheetId,
+    playersMove: moveControl,
+    backup,
+  };
+  const gmSheetHost = (onFichas: () => void) =>
+    user.isGm ? (
+      <GmSheetHost
+        characters={characters}
+        players={players}
+        openSheetId={gmSheetId}
+        onOpenSheet={setGmSheetId}
+        onSave={saveCharacter}
+        onRoll={rollDice}
+        onFichas={onFichas}
+        onError={show}
+      />
+    ) : null;
+  /** O conteúdo de um menu, igual no popup, encaixado e na janela solta. */
+  const renderMenu = (key: string): ReactNode => {
+    if (user.isGm) {
+      if (key === "saves") {
+        return (
+          <SavesPopup
+            bare
+            backup={backup}
+            restored={restored}
+            onClose={() => popups.close("saves")}
+            onBusy={setSavesBusy}
+          />
+        );
+      }
+      return <GmMenu menu={key as GmTab} onOpenSaves={() => popups.open("saves")} {...gmProps} />;
+    }
+    return <PlayerContent {...playerProps} tab={key as PlayerTab} mobile={false} />;
+  };
+
+  // Janela solta (segundo monitor): só o menu, com a própria conexão com a mesa.
+  const popoutMeta = popout ? POPUP_METAS[popout] : undefined;
+  if (popoutMeta && popout && !narrow) {
+    const opener = window.opener as Window | null;
+    return (
+      <HistoryContext.Provider value={historyActions}>
+        <div className="popout">
+          <header className="popout-head">
+            <span className="logo-mark" />
+            <h1 className="popout-title">{popoutMeta.title}</h1>
+            {connection}
+            <span className="grow" />
+            <Button
+              size="sm"
+              icon="monitor"
+              disabled={opener === null || opener.closed}
+              onClick={() => opener?.focus()}
+            >
+              Voltar à mesa
+            </Button>
+          </header>
+          {status === "desconectado" && (
+            <Alert tone="danger">Sem conexão com a mesa. Reconectando…</Alert>
+          )}
+          <div className={`popout-body${popoutMeta.bare ? " bare" : ""}`}>{renderMenu(popout)}</div>
+          {gmSheetHost(() => undefined)}
+          {toast}
+        </div>
+      </HistoryContext.Provider>
+    );
+  }
 
   // Celular do jogador: mapa em cima, conteúdo no meio, quatro destinos embaixo.
   if (narrow && !user.isGm) {
@@ -749,6 +976,45 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
       </HistoryContext.Provider>
     );
   }
+
+  const popupLayer = (dock: boolean) => (
+    <PopupLayer
+      manager={popups}
+      metas={POPUP_METAS}
+      docked={dock}
+      render={renderMenu}
+      locked={savesBusy ? ["saves"] : []}
+      countOf={(key) =>
+        key === "tokens" && shownTokens.length > 0
+          ? shownTokens.length
+          : key === "fichas" && characters.length > 0
+            ? characters.length
+            : undefined
+      }
+    />
+  );
+  // Ícones da barra esquerda: o contador, a bolinha de novidade e o selo de "mapa escondido".
+  const railItems = user.isGm ? GM_TABS : PLAYER_MENUS;
+  const railExtras = (key: string): Partial<RailButtonProps> => {
+    switch (key) {
+      case "tokens":
+        return shownTokens.length > 0 ? { count: { text: String(shownTokens.length) } } : {};
+      case "fichas":
+        return characters.length > 0 ? { count: { text: String(characters.length) } } : {};
+      case "combate":
+        return initiative.round > 0
+          ? { count: { text: `T${initiative.round}`, tone: "turn" } }
+          : {};
+      case "cena":
+        return { hiddenMark: mapHidden };
+      case "historico":
+        return { dot: unseenHistory > 0 && popups.stateOf("historico") !== "front" };
+      case "ficha":
+        return { dot: !sheetViewing && sheetNews > sheetSeen };
+      default:
+        return {};
+    }
+  };
 
   return (
     <HistoryContext.Provider value={historyActions}>
@@ -843,16 +1109,6 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
               <MoreMenu label="Menu do usuário" triggerText={user.name} items={userMenu} />
             </span>
           )}
-          {!narrow && (
-            <IconButton
-              icon={sideCollapsed ? "chevl" : "chevr"}
-              label={sideCollapsed ? "Mostrar menu lateral" : "Minimizar menu lateral"}
-              variant="ghost"
-              size="sm"
-              aria-expanded={!sideCollapsed}
-              onClick={toggleSide}
-            />
-          )}
         </header>
 
         {status === "desconectado" && (
@@ -867,6 +1123,25 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
         {!user.isGm && !playersMove && ownsToken && <LockStrip />}
 
         <div className="body">
+          {railOn && (
+            <Rail
+              toolsHost={setToolsHost}
+              label={user.isGm ? "Menus do mestre" : "Menus do jogador"}
+            >
+              {railItems.map((m, i) => (
+                <RailButton
+                  key={m.key}
+                  icon={m.icon}
+                  label={m.label}
+                  shortcut={String(i + 1)}
+                  state={popups.stateOf(m.key)}
+                  disabled={asPlayer}
+                  onClick={() => popups.toggle(m.key)}
+                  {...railExtras(m.key)}
+                />
+              ))}
+            </Rail>
+          )}
           <div
             className={`stage${asPlayer ? " view-player" : ""}${user.isGm && mapHidden && !asPlayer ? " map-hidden" : ""}`}
           >
@@ -877,59 +1152,16 @@ export function Home({ user: sessionUser, onLogout }: { user: User; onLogout: ()
             {map}
             <InitiativeBar initiative={initiative} isGm={user.isGm} />
             {!narrow && <DiceBar dice={dice} isGm={user.isGm} last={lastRoll} />}
+            {railOn && !asPlayer && !docked && popupLayer(false)}
           </div>
-          <aside
-            className={`side${sideCollapsed && !narrow ? " collapsed" : ""}`}
-            aria-label={user.isGm ? "Painel do mestre" : "Painel do jogador"}
-          >
-            {user.isGm ? (
-              <GmPanel
-                self={user}
-                players={players}
-                scenes={scenes}
-                onScenes={setScenes}
-                previewId={previewId}
-                onPreview={setPreviewId}
-                shownScene={shown}
-                tokens={shownTokens}
-                fog={shownFog}
-                autoVision={autoVision}
-                characters={characters}
-                onCharacterCreated={addCharacter}
-                onCharacterRemoved={removeCharacter}
-                onSaveCharacter={saveCharacter}
-                onRoll={rollDice}
-                history={history}
-                dice={dice}
-                initiative={initiative}
-                selectedTokenId={selectedTokenId}
-                onSelectToken={setSelectedTokenId}
-                onTokenChange={changeToken}
-                onTokenRemove={removeToken}
-                tunnel={tunnel}
-                onCopyLink={() => void copyLink()}
-                mutedPings={mutedPings}
-                onMutePings={mutePing}
-                openSheetId={gmSheetId}
-                onOpenSheet={setGmSheetId}
-                playersMove={moveControl}
-                backup={backup}
-              />
-            ) : (
-              <>
-                <PlayerTabs
-                  active={pcTab}
-                  onChange={setPlayerTab}
-                  tabs={PLAYER_TABS_PC}
-                  counts={{ historico: unseenHistory }}
-                />
-                <div className="side-scroll" role="tabpanel">
-                  <PlayerContent {...playerProps} tab={pcTab} mobile={false} />
-                </div>
-              </>
-            )}
-          </aside>
+          {railOn && !asPlayer && docked && popupLayer(true)}
+          {!railOn && user.isGm && (
+            <aside className="side" aria-label="Painel do mestre">
+              <GmPanel {...gmProps} restored={restored} />
+            </aside>
+          )}
         </div>
+        {railOn && gmSheetHost(() => popups.open("fichas"))}
         {toast}
         {renameDialog}
         {optionsDialog}

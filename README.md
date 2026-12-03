@@ -122,7 +122,7 @@ No Docker os backups ficam em `data/backups/`, dentro da pasta que o app já gra
 
 ### Restaurar pela tela Saves
 
-No painel do mestre, aba Mesa, "Abrir saves" lista os saves manuais e automáticos. "Restaurar" pede confirmação, desconecta os jogadores, guarda o estado de agora como um save "Antes de restaurar" (dá para voltar) e reinicia o app com o save escolhido, sem derrubar o Docker. Os jogadores entram de novo pelo link.
+Na barra esquerda do mestre, menu Mesa (tecla 5), "Abrir saves" lista os saves manuais e automáticos. "Restaurar" pede confirmação, desconecta os jogadores, guarda o estado de agora como um save "Antes de restaurar" (dá para voltar) e reinicia o app com o save escolhido, sem derrubar o Docker. Os jogadores entram de novo pelo link.
 
 ### Restaurar à mão
 
